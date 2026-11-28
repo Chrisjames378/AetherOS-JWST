@@ -52,6 +52,7 @@ export const CRAFT_NAME_MAP: Record<string, { name: string; sky?: string }> = {
   MMS1: { name: 'MMS-1' },
   TESS: { name: 'TESS', sky: 'tess' },
   HST: { name: 'Hubble', sky: 'hubble' },
+  P10: { name: 'Pioneer 10', sky: 'pioneer10' },
 };
 
 export function formatCraftName(code: string): string {

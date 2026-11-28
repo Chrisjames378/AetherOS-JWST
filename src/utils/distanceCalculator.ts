@@ -1,6 +1,6 @@
 import * as Astronomy from 'astronomy-engine';
 import { CelestialSpec, CELESTIAL_MAP } from '../data/celestialCatalog';
-import { computeCelestialPosition } from './orbitalMath';
+import { computeCelestialPosition, computeHeliocentricAU } from './orbitalMath';
 
 export const AU_IN_KM = 149597870.7;
 export const KM_TO_MILES = 0.621371192237334;
@@ -224,13 +224,41 @@ export function getDistanceInKm(objectId: string, timeMs: number): { distanceKm:
     return { distanceKm: 1500000, reference: 'Distance from Earth (Sun–Earth L2)', isDynamic: false };
   }
 
-  // 5. Orbital Satellites (ISS, Hubble, TESS, Chandra, Landsat 9)
+  // 4b. Lunar Mission Spacecraft (Artemis II, Starship HLS, CAPSTONE)
+  if (objectId === 'artemis2' || objectId === 'starship_hls' || objectId === 'capstone') {
+    try {
+      const astroTime = Astronomy.MakeTime(date);
+      const geoMoon = Astronomy.GeoMoon(astroTime);
+      const km = Math.hypot(geoMoon.x, geoMoon.y, geoMoon.z) * AU_IN_KM;
+      return { distanceKm: km, reference: 'Lunar Orbit / Cislunar Distance from Earth', isDynamic: true };
+    } catch {
+      return { distanceKm: 384400, reference: 'Lunar Distance from Earth', isDynamic: false };
+    }
+  }
+
+  // 4c. Mars Twin Orbiters (ESCAPADE) & Perseverance Surface Rover
+  if (objectId === 'escapade' || objectId === 'perseverance') {
+    try {
+      const astroTime = Astronomy.MakeTime(date);
+      const vecMars = Astronomy.HelioVector(Astronomy.Body.Mars, astroTime);
+      const vecEarth = Astronomy.HelioVector(Astronomy.Body.Earth, astroTime);
+      const distAu = Math.hypot(vecMars.x - vecEarth.x, vecMars.y - vecEarth.y, vecMars.z - vecEarth.z);
+      return { distanceKm: distAu * AU_IN_KM, reference: 'Real-time Mars Distance from Earth', isDynamic: true };
+    } catch {
+      return { distanceKm: 225000000, reference: 'Mars Distance from Earth', isDynamic: false };
+    }
+  }
+
+  // 5. Orbital Satellites (ISS, Hubble, TESS, Chandra, Landsat 9, NZ/SpaceX LEO)
   const satelliteDistancesKm: Record<string, number> = {
     iss: 408,
     hubble: 535,
     landsat: 705,
     tess: 153000,
     chandra: 133000,
+    methane_sat: 525,
+    rocketlab_electron: 500,
+    spacex_starlink: 550,
   };
   if (satelliteDistancesKm[objectId]) {
     return { distanceKm: satelliteDistancesKm[objectId], reference: 'Altitude above Earth Surface', isDynamic: false };
@@ -253,6 +281,22 @@ export function getDistanceInKm(objectId: string, timeMs: number): { distanceKm:
     }
   }
 
+  // 6b. Comets, Asteroids, Dwarf Planets & Interstellar Probes via exact AU vectors
+  const helioObj = { x: 0, y: 0, z: 0 };
+  const helioEarth = { x: 0, y: 0, z: 0 };
+  if (computeHeliocentricAU(objectId, timeMs, helioObj) && computeHeliocentricAU('earth', timeMs, helioEarth)) {
+    const distAu = Math.hypot(
+      helioObj.x - helioEarth.x,
+      helioObj.y - helioEarth.y,
+      helioObj.z - helioEarth.z
+    );
+    return {
+      distanceKm: distAu * AU_IN_KM,
+      reference: 'Real-time Distance from Earth',
+      isDynamic: true,
+    };
+  }
+
   // 7. Deep Sky / Exoplanet catalog lookup
   const deepSkyLy = DEEP_SKY_LIGHT_YEARS[objectId];
   if (deepSkyLy !== undefined) {
@@ -267,7 +311,6 @@ export function getDistanceInKm(objectId: string, timeMs: number): { distanceKm:
   const posObj = { x: 0, y: 0, z: 0 };
   const posEarth = { x: 0, y: 0, z: 0 };
   if (computeCelestialPosition(objectId, timeMs, posObj) && computeCelestialPosition('earth', timeMs, posEarth)) {
-    // Convert 3D scene distance rough scaling or use heliocentric vector
     const dx = posObj.x - posEarth.x;
     const dy = posObj.y - posEarth.y;
     const dz = posObj.z - posEarth.z;

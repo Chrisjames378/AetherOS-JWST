@@ -11,7 +11,7 @@ export const OrbitBenchPanel: React.FC<OrbitBenchPanelProps> = ({ onClose, frame
   const bench = useMemo(() => runKeplerBenchmark(), []);
 
   return (
-    <aside className="pointer-events-auto mb-3 w-full max-w-md self-start border border-line bg-surface/95 p-4 backdrop-blur-md shadow-2xl rounded">
+    <aside className="pointer-events-auto mb-3 w-full max-w-md self-start border border-line bg-surface/96 p-4 shadow-2xl rounded">
       <div className="flex items-center justify-between gap-3 border-b border-line pb-2.5">
         <div className="flex items-center space-x-2">
           <Cpu className="w-4 h-4 text-flare" />

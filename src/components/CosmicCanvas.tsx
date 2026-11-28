@@ -1,6 +1,8 @@
 import React, { useRef, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Glasses } from 'lucide-react';
+import { haptics } from '../utils/haptics';
 import {
   CelestialSpec,
   CELESTIAL_OBJECTS,
@@ -15,6 +17,17 @@ import {
   SolarGalacticState,
 } from '../utils/orbitalMath';
 import { createJWST3DModel } from './JWSTModel';
+import {
+  createMilkyWayBarredSpiral,
+  createVoyager3DModel,
+  createComet3DModel,
+  CometModelHandle,
+  createSaturnModel,
+  createUranusModel,
+  createSimpleSpacecraftModel,
+  createSolarDebrisBelts,
+  createNearMissMarkerModel,
+} from './SpacecraftAndComets';
 
 interface CosmicCanvasProps {
   currentTimeMs: number;
@@ -26,6 +39,7 @@ interface CosmicCanvasProps {
   onSampleFrameMs: (ms: number) => void;
   targetFlyId?: string | null;
   targetFlyNonce?: number;
+  hudVisible?: boolean;
 }
 
 // Initial Sun & Solar System location computed from real-time Milky Way kinematics
@@ -488,151 +502,11 @@ function createMultiLayeredStarfield(): THREE.Group {
 }
 
 /**
- * Creates the 3D Milky Way Spiral Galaxy model
+ * Creates the authentic 3D Barred Spiral Milky Way Galaxy model
  */
 function create3DMilkyWayGalaxy(): { group: THREE.Group; haloMaterial: THREE.ShaderMaterial } {
-  const group = new THREE.Group();
-  group.name = 'milkyway_3d_structure';
-
-  // Sagittarius A* Black Hole
-  const sgrBhGeo = new THREE.SphereGeometry(6, 32, 32);
-  const sgrBhMat = new THREE.MeshBasicMaterial({ color: '#000000' });
-  const sgrBh = new THREE.Mesh(sgrBhGeo, sgrBhMat);
-  group.add(sgrBh);
-
-  const ringGeo = new THREE.RingGeometry(8, 24, 48);
-  const ringMat = new THREE.MeshBasicMaterial({
-    color: '#f59e0b',
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.95,
-    blending: THREE.AdditiveBlending,
-  });
-  const ringMesh = new THREE.Mesh(ringGeo, ringMat);
-  ringMesh.rotation.x = Math.PI / 2.2;
-  group.add(ringMesh);
-
-  const haloGeo = new THREE.SphereGeometry(38, 32, 32);
-  const haloMat = new THREE.MeshBasicMaterial({
-    color: '#fbbf24',
-    transparent: true,
-    opacity: 0.4,
-    blending: THREE.AdditiveBlending,
-  });
-  group.add(new THREE.Mesh(haloGeo, haloMat));
-
-  // Volumetric Dark Matter Halo Mesh (NFW WebGL Shader)
-  const dmHaloGeo = new THREE.SphereGeometry(260, 36, 36);
   const dmHaloMat = createDarkMatterHaloMaterial();
-  const dmHaloMesh = new THREE.Mesh(dmHaloGeo, dmHaloMat);
-  group.add(dmHaloMesh);
-
-  // Core & Stars
-  const coreGeo = new THREE.SphereGeometry(18, 32, 32);
-  const coreMat = new THREE.MeshBasicMaterial({
-    color: '#fff5d6',
-    transparent: true,
-    opacity: 0.85,
-    blending: THREE.AdditiveBlending,
-  });
-  group.add(new THREE.Mesh(coreGeo, coreMat));
-
-  const particleCount = 15000;
-  const positions = new Float32Array(particleCount * 3);
-  const colors = new Float32Array(particleCount * 3);
-
-  const numArms = 4;
-  const armColors = [
-    new THREE.Color('#38bdf8'),
-    new THREE.Color('#f43f5e'),
-    new THREE.Color('#fbbf24'),
-    new THREE.Color('#a855f7'),
-  ];
-  const coreColor = new THREE.Color('#fff7ed');
-
-  for (let i = 0; i < particleCount; i++) {
-    const armIndex = i % numArms;
-    const rNorm = Math.pow(Math.random(), 1.4);
-    const radius = 12 + rNorm * 220;
-
-    const spiralAngle = (rNorm * 9.5) + (armIndex * (Math.PI * 2 / numArms));
-    const angleSpread = (Math.random() - 0.5) * (0.35 + rNorm * 0.4);
-    const angle = spiralAngle + angleSpread;
-
-    const x = Math.cos(angle) * radius;
-    const z = Math.sin(angle) * radius;
-    const y = (Math.random() - 0.5) * (18 * Math.exp(-rNorm * 1.8));
-
-    positions[i * 3] = x;
-    positions[i * 3 + 1] = y;
-    positions[i * 3 + 2] = z;
-
-    const mixedColor = coreColor.clone().lerp(armColors[armIndex], rNorm);
-    colors[i * 3] = mixedColor.r;
-    colors[i * 3 + 1] = mixedColor.g;
-    colors[i * 3 + 2] = mixedColor.b;
-  }
-
-  const starGeo = new THREE.BufferGeometry();
-  starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  starGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-
-  const starMat = new THREE.PointsMaterial({
-    size: 1.2,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.85,
-    sizeAttenuation: true,
-  });
-  group.add(new THREE.Points(starGeo, starMat));
-
-  // 1. Solar Galactic Orbit Ring (230 Myr Sun Orbit Circle around Sagittarius A*)
-  const solarOrbitGeo = new THREE.RingGeometry(108.2, 109.4, 128);
-  const solarOrbitMat = new THREE.MeshBasicMaterial({
-    color: '#fbbf24',
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.35,
-    blending: THREE.AdditiveBlending,
-  });
-  const solarOrbitMesh = new THREE.Mesh(solarOrbitGeo, solarOrbitMat);
-  solarOrbitMesh.name = 'solar_galactic_orbit_ring';
-  solarOrbitMesh.rotation.x = Math.PI / 2;
-  group.add(solarOrbitMesh);
-
-  // 2. Orion Spur Beacon Group (Disk coordinates, dynamically tracked)
-  const spurBeaconGroup = new THREE.Group();
-  spurBeaconGroup.name = 'orion_spur_beacon_group';
-
-  const spurBeaconGeo = new THREE.RingGeometry(1.6, 4.4, 32);
-  const spurBeaconMat = new THREE.MeshBasicMaterial({
-    color: '#38bdf8',
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.85,
-    blending: THREE.AdditiveBlending,
-  });
-  const spurBeacon = new THREE.Mesh(spurBeaconGeo, spurBeaconMat);
-  spurBeacon.rotation.x = Math.PI / 2;
-  spurBeaconGroup.add(spurBeacon);
-
-  const innerBeaconGeo = new THREE.RingGeometry(0.3, 1.3, 24);
-  const innerBeaconMat = new THREE.MeshBasicMaterial({
-    color: '#f59e0b',
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.95,
-  });
-  const innerBeacon = new THREE.Mesh(innerBeaconGeo, innerBeaconMat);
-  innerBeacon.rotation.x = Math.PI / 2;
-  spurBeaconGroup.add(innerBeacon);
-
-  spurBeaconGroup.position.set(initialGalactic.diskPosition.x, initialGalactic.diskPosition.y, initialGalactic.diskPosition.z);
-  group.add(spurBeaconGroup);
-
-  group.rotation.x = Math.PI / 6;
-  group.rotation.z = Math.PI / 12;
-
+  const group = createMilkyWayBarredSpiral(dmHaloMat, initialGalactic.diskPosition);
   return { group, haloMaterial: dmHaloMat };
 }
 
@@ -776,18 +650,43 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
   onSampleFrameMs,
   targetFlyId,
   targetFlyNonce,
+  hudVisible = true,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const cameraRigRef = useRef<THREE.Group | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
+  const xrSessionRef = useRef<XRSession | null>(null);
+
+  const [xrSupported, setXrSupported] = useState<boolean>(false);
+  const [inXR, setInXR] = useState<boolean>(false);
+  const [xrNotice, setXrNotice] = useState<string | null>(null);
 
   const [currentZoomDist, setCurrentZoomDist] = useState<number>(150);
   const currentZoomDistRef = useRef<number>(150);
 
+  useEffect(() => {
+    let mounted = true;
+    if (typeof navigator !== 'undefined' && navigator.xr && typeof navigator.xr.isSessionSupported === 'function') {
+      navigator.xr
+        .isSessionSupported('immersive-vr')
+        .then((supported) => {
+          if (mounted) setXrSupported(supported);
+        })
+        .catch(() => {
+          if (mounted) setXrSupported(false);
+        });
+    }
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const bodyGroupsRef = useRef<Map<string, THREE.Group>>(new Map());
   const bodyMeshesRef = useRef<Map<string, THREE.Object3D>>(new Map());
+  const cometHandlesRef = useRef<Map<string, CometModelHandle>>(new Map());
   const orbitLinesRef = useRef<Map<string, THREE.Line>>(new Map());
   const labelSpritesRef = useRef<Map<string, THREE.Sprite>>(new Map());
   const raycasterRef = useRef<THREE.Raycaster>(new THREE.Raycaster());
@@ -796,13 +695,16 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
   // Dynamic Real-Time Solar Galactic Kinematics
   const sunLightRef = useRef<THREE.PointLight | null>(null);
   const heliosphereRef = useRef<THREE.Mesh | null>(null);
+  const debrisBeltsRef = useRef<THREE.Group | null>(null);
+  const probeTrailsRef = useRef<THREE.LineSegments | null>(null);
+  const voyagerTrailsRef = useRef<THREE.LineSegments | null>(null);
   const solarApexArrowRef = useRef<THREE.ArrowHelper | null>(null);
   const spurBeaconRef = useRef<THREE.Object3D | null>(null);
   const constellationLinesRef = useRef<THREE.LineSegments | null>(null);
   const solarGalacticPosRef = useRef<THREE.Vector3>(new THREE.Vector3(SOLAR_GALACTIC_OFFSET.x, SOLAR_GALACTIC_OFFSET.y, SOLAR_GALACTIC_OFFSET.z));
 
   const galacticState = computeSolarGalacticState(currentTimeMs);
-  const [showGalacticTelemetry, setShowGalacticTelemetry] = useState<boolean>(true);
+  const [showGalacticTelemetry, setShowGalacticTelemetry] = useState<boolean>(false);
 
   // Dark Matter Halos & WebGL Filament Materials references
   const darkMatterMaterialsRef = useRef<THREE.ShaderMaterial[]>([]);
@@ -812,11 +714,23 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
   const targetCamPosRef = useRef<THREE.Vector3>(new THREE.Vector3());
   const targetLookAtRef = useRef<THREE.Vector3>(new THREE.Vector3());
 
+  const followingIdRef = useRef<string | null>(followingId);
+  const prevFollowedPosRef = useRef<THREE.Vector3>(new THREE.Vector3());
+  const hasFollowedPosRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    followingIdRef.current = followingId;
+    hasFollowedPosRef.current = false;
+  }, [followingId]);
+
   const texturesRef = useRef<{
     sun?: THREE.CanvasTexture;
     earth?: THREE.CanvasTexture;
     jupiter?: THREE.CanvasTexture;
+    saturn?: THREE.CanvasTexture;
+    neptune?: THREE.CanvasTexture;
     mars?: THREE.CanvasTexture;
+    pluto?: THREE.CanvasTexture;
   }>({});
 
   useEffect(() => {
@@ -832,8 +746,14 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
 
     const currentSolar = solarGalacticPosRef.current;
 
+    const cameraRig = new THREE.Group();
+    cameraRig.name = 'webxr_camera_rig';
+    scene.add(cameraRig);
+    cameraRigRef.current = cameraRig;
+
     const camera = new THREE.PerspectiveCamera(48, width / height, 0.05, 18000);
     camera.position.set(currentSolar.x + 22, currentSolar.y + 70, currentSolar.z + 150);
+    cameraRig.add(camera);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -841,6 +761,8 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType('local-floor');
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
@@ -848,10 +770,106 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
+    controls.enablePan = true;
+    controls.rotateSpeed = 0.85;
+    controls.zoomSpeed = 1.1;
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
     controls.minDistance = 0.5;
     controls.maxDistance = 4500;
     controls.target.copy(currentSolar);
     controlsRef.current = controls;
+
+    // WebXR Controllers (Laser Pointer Picking inside VR)
+    const rayGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0, -45),
+    ]);
+    const rayMat = new THREE.LineBasicMaterial({
+      color: '#2fdbc4',
+      transparent: true,
+      opacity: 0.75,
+    });
+
+    const controllerTempMatrix = new THREE.Matrix4();
+    const handleVRSelectStart = (event: { target: THREE.XRTargetRaySpace }) => {
+      const controller = event.target;
+      controllerTempMatrix.identity().extractRotation(controller.matrixWorld);
+      raycasterRef.current.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+      raycasterRef.current.ray.direction.set(0, 0, -1).applyMatrix4(controllerTempMatrix);
+
+      const interactiveMeshes: THREE.Object3D[] = [];
+      bodyGroupsRef.current.forEach((group) => {
+        if (group.visible) {
+          group.traverse((child) => {
+            if ((child as THREE.Mesh).isMesh || (child as THREE.Sprite).isSprite) {
+              interactiveMeshes.push(child);
+            }
+          });
+        }
+      });
+
+      const intersects = raycasterRef.current.intersectObjects(interactiveMeshes, false);
+      if (intersects.length > 0) {
+        let hitObject: THREE.Object3D | null = intersects[0].object;
+        while (hitObject && hitObject !== scene) {
+          if (hitObject.name && bodyGroupsRef.current.has(hitObject.name)) {
+            haptics.selectTarget();
+            onPickObject(hitObject.name);
+            return;
+          }
+          hitObject = hitObject.parent;
+        }
+      }
+    };
+
+    const controller0 = renderer.xr.getController(0);
+    const controller1 = renderer.xr.getController(1);
+    const rayLine0 = new THREE.Line(rayGeo, rayMat);
+    const rayLine1 = new THREE.Line(rayGeo, rayMat);
+    rayLine0.visible = false;
+    rayLine1.visible = false;
+    controller0.add(rayLine0);
+    controller1.add(rayLine1);
+    controller0.addEventListener('selectstart', handleVRSelectStart as any);
+    controller1.addEventListener('selectstart', handleVRSelectStart as any);
+    cameraRig.add(controller0);
+    cameraRig.add(controller1);
+
+    const savedDesktopCamPos = new THREE.Vector3();
+    const handleXRSessionStart = () => {
+      savedDesktopCamPos.copy(camera.position);
+      controls.enabled = false;
+      isTransitioningRef.current = false;
+      const focusAnchor = controls.target.clone();
+      cameraRig.position.set(focusAnchor.x, focusAnchor.y + 4, focusAnchor.z + 24);
+      camera.position.set(0, 0, 0);
+      rayLine0.visible = true;
+      rayLine1.visible = true;
+      setInXR(true);
+      haptics.xrTransition();
+    };
+
+    const handleXRSessionEnd = () => {
+      rayLine0.visible = false;
+      rayLine1.visible = false;
+      cameraRig.position.set(0, 0, 0);
+      if (savedDesktopCamPos.lengthSq() > 0) {
+        camera.position.copy(savedDesktopCamPos);
+      } else {
+        camera.position.copy(controls.target).add(new THREE.Vector3(22, 60, 140));
+      }
+      controls.enabled = true;
+      controls.update();
+      xrSessionRef.current = null;
+      setInXR(false);
+      haptics.xrTransition();
+    };
+
+    renderer.xr.addEventListener('sessionstart', handleXRSessionStart);
+    renderer.xr.addEventListener('sessionend', handleXRSessionEnd);
 
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.42);
     scene.add(ambientLight);
@@ -861,19 +879,25 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
     scene.add(sunLight);
     sunLightRef.current = sunLight;
 
-    // Heliosphere Boundary Mesh (~120 AU Termination Shock / Heliopause)
-    const helioGeo = new THREE.SphereGeometry(32, 28, 28);
+    // Heliosphere Boundary Mesh (~120 AU Heliopause calibrated to compressed distance: 12 * 120^0.55 ≈ 167)
+    const helioGeo = new THREE.SphereGeometry(167, 32, 24);
     const helioMat = new THREE.MeshBasicMaterial({
       color: '#38bdf8',
       wireframe: true,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.08,
     });
     const helioMesh = new THREE.Mesh(helioGeo, helioMat);
     helioMesh.name = 'heliosphere_boundary';
     helioMesh.position.copy(currentSolar);
     scene.add(helioMesh);
     heliosphereRef.current = helioMesh;
+
+    // Instanced Main Asteroid Belt + Kuiper Belt
+    const beltsGroup = createSolarDebrisBelts();
+    beltsGroup.position.copy(currentSolar);
+    scene.add(beltsGroup);
+    debrisBeltsRef.current = beltsGroup;
 
     // Solar Apex Velocity Vector Arrow (heading toward Hercules / Vega)
     const apexArrow = new THREE.ArrowHelper(
@@ -982,11 +1006,31 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
       '#e7d3a8',
       '#8a4e24',
     ]);
+    texturesRef.current.saturn = createBandedTexture([
+      '#d9c698',
+      '#e9d9b2',
+      '#cbb37d',
+      '#f3e5c3',
+      '#c5ac78',
+    ]);
+    texturesRef.current.neptune = createBandedTexture([
+      '#3152a8',
+      '#4e75d0',
+      '#284491',
+      '#648de6',
+      '#3556b0',
+    ]);
     texturesRef.current.mars = createBandedTexture([
       '#c4623e',
       '#e08a62',
       '#9a4630',
       '#d4724b',
+    ]);
+    texturesRef.current.pluto = createBandedTexture([
+      '#cdb9a5',
+      '#f2e8dc',
+      '#7a5c4b',
+      '#dfd1c1',
     ]);
 
     // Build Mesh representations
@@ -1053,6 +1097,34 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
         });
         primaryMesh = new THREE.Mesh(jupGeo, jupMat);
         group.add(primaryMesh);
+      } else if (spec.id === 'saturn') {
+        primaryMesh = createSaturnModel(spec.size, texturesRef.current.saturn!);
+        group.add(primaryMesh);
+      } else if (spec.id === 'uranus') {
+        primaryMesh = createUranusModel(spec.size);
+        group.add(primaryMesh);
+      } else if (spec.id === 'neptune') {
+        const nepGeo = new THREE.SphereGeometry(spec.size, 28, 24);
+        const nepMat = new THREE.MeshStandardMaterial({
+          map: texturesRef.current.neptune,
+          roughness: 0.48,
+        });
+        primaryMesh = new THREE.Mesh(nepGeo, nepMat);
+        group.add(primaryMesh);
+        const nepRing = new THREE.Mesh(
+          new THREE.RingGeometry(spec.size * 1.45, spec.size * 1.56, 40),
+          new THREE.MeshBasicMaterial({ color: '#60a5fa', side: THREE.DoubleSide, transparent: true, opacity: 0.22, depthWrite: false })
+        );
+        nepRing.rotation.x = Math.PI / 2;
+        group.add(nepRing);
+      } else if (spec.id === 'pluto') {
+        const plGeo = new THREE.SphereGeometry(spec.size, 24, 20);
+        const plMat = new THREE.MeshStandardMaterial({
+          map: texturesRef.current.pluto,
+          roughness: 0.85,
+        });
+        primaryMesh = new THREE.Mesh(plGeo, plMat);
+        group.add(primaryMesh);
       } else if (spec.id === 'mars') {
         const marsGeo = new THREE.SphereGeometry(spec.size, 28, 28);
         const marsMat = new THREE.MeshStandardMaterial({
@@ -1064,6 +1136,35 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
       } else if (spec.id === 'jwst') {
         const { group: jwstModel } = createJWST3DModel();
         primaryMesh = jwstModel;
+        group.add(primaryMesh);
+      } else if (spec.id === 'voyager1' || spec.id === 'voyager2') {
+        primaryMesh = createVoyager3DModel(spec.id === 'voyager1' ? 0.34 : 0.29, spec.id === 'voyager2');
+        group.add(primaryMesh);
+      } else if (
+        spec.id === 'hubble' ||
+        spec.id === 'iss' ||
+        spec.id === 'parker' ||
+        spec.id === 'newhorizons' ||
+        spec.id === 'juno' ||
+        spec.id === 'pioneer10' ||
+        spec.id === 'artemis2' ||
+        spec.id === 'starship_hls' ||
+        spec.id === 'capstone' ||
+        spec.id === 'escapade' ||
+        spec.id === 'starship_mars' ||
+        spec.id === 'methane_sat' ||
+        spec.id === 'rocketlab_electron' ||
+        spec.id === 'spacex_starlink'
+      ) {
+        primaryMesh = createSimpleSpacecraftModel(spec.id, 0.28);
+        group.add(primaryMesh);
+      } else if (spec.category === 'comet') {
+        const cometHandle = createComet3DModel(spec.id, spec.color, spec.size);
+        primaryMesh = cometHandle.group;
+        group.add(primaryMesh);
+        cometHandlesRef.current.set(spec.id, cometHandle);
+      } else if (spec.category === 'nearmiss') {
+        primaryMesh = createNearMissMarkerModel(spec.id, spec.color, spec.size);
         group.add(primaryMesh);
       } else if (spec.category === 'galaxy') {
         const { group: galGroup, haloMaterial: galHaloMat } = create3DGalaxyModel(spec.id, spec.color, spec.size, spec.phase);
@@ -1166,10 +1267,18 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
           const lineGeo = new THREE.BufferGeometry().setFromPoints(
             pathPoints.map(([x, y, z]) => new THREE.Vector3(x, y, z))
           );
+          const isHalley = spec.id === 'halley';
+          const isNearMiss = spec.category === 'nearmiss';
           const lineMat = new THREE.LineBasicMaterial({
-            color: '#2a3548',
+            color: isHalley
+              ? '#38bdf8'
+              : isNearMiss
+              ? '#fbbf24'
+              : spec.category === 'comet'
+              ? '#5eead4'
+              : '#2a3548',
             transparent: true,
-            opacity: 0.45,
+            opacity: isHalley ? 0.68 : isNearMiss ? 0.62 : spec.category === 'comet' ? 0.48 : 0.45,
           });
           const line = new THREE.Line(lineGeo, lineMat);
           line.position.copy(currentSolar);
@@ -1178,6 +1287,51 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
         }
       }
     });
+
+    // Interstellar Voyager Trajectory Rays from the Sun (Voyager 1 & Voyager 2)
+    const voyagerRayIds = ['voyager1', 'voyager2'];
+    const voyagerRayPts: number[] = [];
+    const tmpProbePos: Vector3D = { x: 0, y: 0, z: 0 };
+    voyagerRayIds.forEach((pid) => {
+      if (computeCelestialPosition(pid, currentTimeMs, tmpProbePos)) {
+        voyagerRayPts.push(0, 0, 0, tmpProbePos.x, tmpProbePos.y, tmpProbePos.z);
+      }
+    });
+    if (voyagerRayPts.length > 0) {
+      const vRayGeo = new THREE.BufferGeometry();
+      vRayGeo.setAttribute('position', new THREE.Float32BufferAttribute(voyagerRayPts, 3));
+      const vRayMat = new THREE.LineBasicMaterial({
+        color: '#2fdbc4',
+        transparent: true,
+        opacity: 0.45,
+      });
+      const vRays = new THREE.LineSegments(vRayGeo, vRayMat);
+      vRays.position.copy(currentSolar);
+      scene.add(vRays);
+      voyagerTrailsRef.current = vRays;
+    }
+
+    // Outer Probe Trajectory Rays from the Sun (New Horizons & Pioneer 10)
+    const probeRayIds = ['newhorizons', 'pioneer10'];
+    const probeRayPts: number[] = [];
+    probeRayIds.forEach((pid) => {
+      if (computeCelestialPosition(pid, currentTimeMs, tmpProbePos)) {
+        probeRayPts.push(0, 0, 0, tmpProbePos.x, tmpProbePos.y, tmpProbePos.z);
+      }
+    });
+    if (probeRayPts.length > 0) {
+      const pRayGeo = new THREE.BufferGeometry();
+      pRayGeo.setAttribute('position', new THREE.Float32BufferAttribute(probeRayPts, 3));
+      const pRayMat = new THREE.LineBasicMaterial({
+        color: '#94a3b8',
+        transparent: true,
+        opacity: 0.32,
+      });
+      const pRays = new THREE.LineSegments(pRayGeo, pRayMat);
+      pRays.position.copy(currentSolar);
+      scene.add(pRays);
+      probeTrailsRef.current = pRays;
+    }
 
     const handleCanvasClick = (event: MouseEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -1202,6 +1356,7 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
         let hitObject: THREE.Object3D | null = intersects[0].object;
         while (hitObject && hitObject !== scene) {
           if (hitObject.name && bodyGroupsRef.current.has(hitObject.name)) {
+            haptics.selectTarget();
             onPickObject(hitObject.name);
             return;
           }
@@ -1214,6 +1369,7 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
 
     const handleResize = () => {
       if (!containerRef.current || !rendererRef.current || !cameraRef.current) return;
+      if (rendererRef.current.xr.isPresenting) return;
       const w = containerRef.current.clientWidth;
       const h = containerRef.current.clientHeight;
       cameraRef.current.aspect = w / h;
@@ -1223,7 +1379,6 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
 
     window.addEventListener('resize', handleResize);
 
-    let animId = 0;
     let lastTime = performance.now();
     let frameCount = 0;
     let accumulatedMs = 0;
@@ -1261,38 +1416,58 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
         if (mat.uniforms.uIntensity) mat.uniforms.uIntensity.value = darkMatterIntensityRef.current;
       });
 
-      controls.update();
+      if (!renderer.xr.isPresenting) {
+        controls.update();
 
-      if (cameraRef.current && controlsRef.current) {
-        const dist = cameraRef.current.position.distanceTo(controlsRef.current.target);
-        if (Math.abs(dist - currentZoomDistRef.current) > 2.0) {
-          currentZoomDistRef.current = dist;
-          setCurrentZoomDist(dist);
+        if (cameraRef.current && controlsRef.current) {
+          const dist = cameraRef.current.position.distanceTo(controlsRef.current.target);
+          if (Math.abs(dist - currentZoomDistRef.current) > 2.0) {
+            currentZoomDistRef.current = dist;
+            setCurrentZoomDist(dist);
+          }
         }
-      }
 
-      if (isTransitioningRef.current && cameraRef.current) {
-        controls.target.lerp(targetLookAtRef.current, 0.08);
-        cameraRef.current.position.lerp(targetCamPosRef.current, 0.06);
+        if (isTransitioningRef.current && cameraRef.current) {
+          controls.target.lerp(targetLookAtRef.current, 0.08);
+          cameraRef.current.position.lerp(targetCamPosRef.current, 0.06);
 
-        if (
-          cameraRef.current.position.distanceTo(targetCamPosRef.current) < 0.6 &&
-          controls.target.distanceTo(targetLookAtRef.current) < 0.3
-        ) {
-          isTransitioningRef.current = false;
+          if (
+            cameraRef.current.position.distanceTo(targetCamPosRef.current) < 0.6 &&
+            controls.target.distanceTo(targetLookAtRef.current) < 0.3
+          ) {
+            isTransitioningRef.current = false;
+          }
         }
       }
 
       renderer.render(scene, camera);
-      animId = requestAnimationFrame(animate);
     };
 
-    animId = requestAnimationFrame(animate);
+    renderer.setAnimationLoop(animate);
 
     return () => {
-      cancelAnimationFrame(animId);
+      renderer.setAnimationLoop(null);
+      if (xrSessionRef.current) {
+        xrSessionRef.current.end().catch(() => undefined);
+      }
+      renderer.xr.removeEventListener('sessionstart', handleXRSessionStart);
+      renderer.xr.removeEventListener('sessionend', handleXRSessionEnd);
+      controller0.removeEventListener('selectstart', handleVRSelectStart as any);
+      controller1.removeEventListener('selectstart', handleVRSelectStart as any);
       window.removeEventListener('resize', handleResize);
       renderer.domElement.removeEventListener('click', handleCanvasClick);
+      scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        const mat = mesh.material;
+        if (Array.isArray(mat)) {
+          mat.forEach((m) => m.dispose());
+        } else if (mat) {
+          mat.dispose();
+        }
+      });
+      (Object.values(texturesRef.current) as Array<THREE.CanvasTexture | undefined>).forEach((tex) => tex?.dispose());
+      controls.dispose();
       renderer.dispose();
     };
   }, []);
@@ -1309,6 +1484,17 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
     if (heliosphereRef.current) {
       heliosphereRef.current.position.set(solarWorld.x, solarWorld.y, solarWorld.z);
     }
+    if (debrisBeltsRef.current) {
+      debrisBeltsRef.current.position.set(solarWorld.x, solarWorld.y, solarWorld.z);
+    }
+    if (voyagerTrailsRef.current) {
+      voyagerTrailsRef.current.position.set(solarWorld.x, solarWorld.y, solarWorld.z);
+      voyagerTrailsRef.current.visible = (activeCategories.voyager ?? true) && showOrbits;
+    }
+    if (probeTrailsRef.current) {
+      probeTrailsRef.current.position.set(solarWorld.x, solarWorld.y, solarWorld.z);
+      probeTrailsRef.current.visible = (activeCategories.probe ?? true) && showOrbits;
+    }
     if (solarApexArrowRef.current) {
       solarApexArrowRef.current.position.set(solarWorld.x, solarWorld.y, solarWorld.z);
       solarApexArrowRef.current.setDirection(
@@ -1322,6 +1508,8 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
       constellationLinesRef.current.position.set(solarWorld.x, solarWorld.y, solarWorld.z);
       constellationLinesRef.current.visible = activeCategories.constellation ?? true;
     }
+
+    const sunVecTmp = new THREE.Vector3(solarWorld.x, solarWorld.y, solarWorld.z);
 
     CELESTIAL_OBJECTS.forEach((spec) => {
       const group = bodyGroupsRef.current.get(spec.id);
@@ -1352,11 +1540,18 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
           }
         }
 
-        if (spec.id === 'jwst') {
-          const mesh = bodyMeshesRef.current.get('jwst');
+        if (spec.id === 'jwst' || spec.id === 'voyager1' || spec.id === 'voyager2') {
+          const mesh = bodyMeshesRef.current.get(spec.id);
           if (mesh) {
-            const toSun = new THREE.Vector3(-tempPos.x, -tempPos.y, -tempPos.z).normalize();
-            mesh.lookAt(mesh.position.clone().add(toSun));
+            mesh.lookAt(solarWorld.x, solarWorld.y, solarWorld.z);
+          }
+        }
+
+        if (spec.category === 'comet') {
+          const handle = cometHandlesRef.current.get(spec.id);
+          if (handle) {
+            const helioUnits = Math.hypot(tempPos.x, tempPos.y, tempPos.z);
+            handle.updateAntiSolarTails(sunVecTmp, group.position, helioUnits);
           }
         }
       }
@@ -1365,15 +1560,91 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
         const line = orbitLinesRef.current.get(spec.id);
         if (line) {
           line.position.set(solarWorld.x, solarWorld.y, solarWorld.z);
+          line.visible = showOrbits && isCategoryActive;
         }
       }
     });
-  }, [currentTimeMs, activeCategories]);
+
+    const activeFollowId = followingIdRef.current;
+    if (activeFollowId) {
+      const followedGroup = bodyGroupsRef.current.get(activeFollowId);
+      const camera = cameraRef.current;
+      const controls = controlsRef.current;
+      if (followedGroup && camera && controls) {
+        if (hasFollowedPosRef.current) {
+          const dx = followedGroup.position.x - prevFollowedPosRef.current.x;
+          const dy = followedGroup.position.y - prevFollowedPosRef.current.y;
+          const dz = followedGroup.position.z - prevFollowedPosRef.current.z;
+          if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 1e-6) {
+            if (rendererRef.current?.xr.isPresenting && cameraRigRef.current) {
+              cameraRigRef.current.position.x += dx;
+              cameraRigRef.current.position.y += dy;
+              cameraRigRef.current.position.z += dz;
+            } else if (isTransitioningRef.current) {
+              targetLookAtRef.current.x += dx;
+              targetLookAtRef.current.y += dy;
+              targetLookAtRef.current.z += dz;
+              targetCamPosRef.current.x += dx;
+              targetCamPosRef.current.y += dy;
+              targetCamPosRef.current.z += dz;
+            } else {
+              controls.target.x += dx;
+              controls.target.y += dy;
+              controls.target.z += dz;
+              camera.position.x += dx;
+              camera.position.y += dy;
+              camera.position.z += dz;
+            }
+          }
+        }
+        prevFollowedPosRef.current.copy(followedGroup.position);
+        hasFollowedPosRef.current = true;
+      }
+    }
+  }, [currentTimeMs, activeCategories, showOrbits]);
 
   useEffect(() => {
     if (!targetFlyId) return;
     jumpPreset(targetFlyId);
   }, [targetFlyId, targetFlyNonce]);
+
+  const toggleXRSession = async () => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+
+    if (xrSessionRef.current) {
+      haptics.xrTransition();
+      await xrSessionRef.current.end();
+      xrSessionRef.current = null;
+      return;
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.xr) {
+      haptics.tap();
+      setXrNotice('WebXR is not available in this browser (requires HTTPS + WebXR headset or emulator).');
+      setTimeout(() => setXrNotice(null), 4000);
+      return;
+    }
+
+    try {
+      const supported = await navigator.xr.isSessionSupported('immersive-vr');
+      if (!supported) {
+        haptics.tap();
+        setXrNotice('No VR headset detected. Connect a WebXR headset or enable Chrome WebXR Emulator.');
+        setTimeout(() => setXrNotice(null), 4500);
+        return;
+      }
+      const session = await navigator.xr.requestSession('immersive-vr', {
+        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
+      });
+      xrSessionRef.current = session;
+      await renderer.xr.setSession(session);
+    } catch (err) {
+      haptics.tap();
+      setXrNotice(err instanceof Error ? err.message : 'Unable to start WebXR immersive session.');
+      setTimeout(() => setXrNotice(null), 4500);
+    }
+  };
 
   const jumpPreset = (targetId: string) => {
     const group = bodyGroupsRef.current.get(targetId);
@@ -1381,15 +1652,25 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
     const controls = controlsRef.current;
 
     if (group && camera && controls) {
-      targetLookAtRef.current.copy(group.position);
+      haptics.selectTarget();
       const spec = CELESTIAL_MAP.get(targetId);
       const offsetDist = spec ? Math.max(8.0, spec.size * 5.5) : 35;
-      targetCamPosRef.current.set(
-        group.position.x + offsetDist * 1.35,
-        group.position.y + offsetDist * 0.85,
-        group.position.z + offsetDist * 1.7
-      );
-      isTransitioningRef.current = true;
+
+      if (rendererRef.current?.xr.isPresenting && cameraRigRef.current) {
+        cameraRigRef.current.position.set(
+          group.position.x + offsetDist * 0.9,
+          group.position.y + offsetDist * 0.4,
+          group.position.z + offsetDist * 1.1
+        );
+      } else {
+        targetLookAtRef.current.copy(group.position);
+        targetCamPosRef.current.set(
+          group.position.x + offsetDist * 1.35,
+          group.position.y + offsetDist * 0.85,
+          group.position.z + offsetDist * 1.7
+        );
+        isTransitioningRef.current = true;
+      }
       onPickObject(targetId);
     }
   };
@@ -1399,6 +1680,7 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
     const controls = controlsRef.current;
     if (!camera || !controls) return;
 
+    haptics.selectTarget();
     const currentSolar = solarGalacticPosRef.current;
 
     if (scale === 'system') {
@@ -1442,7 +1724,11 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
       targetLookAtRef.current.set(0, 0, 0);
       targetCamPosRef.current.set(1100, 2200, 2900);
     }
-    isTransitioningRef.current = true;
+    if (rendererRef.current?.xr.isPresenting && cameraRigRef.current) {
+      cameraRigRef.current.position.copy(targetCamPosRef.current);
+    } else {
+      isTransitioningRef.current = true;
+    }
   };
 
   const getScaleBadge = (dist: number) => {
@@ -1458,131 +1744,156 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
     <div className="absolute inset-0 w-full h-full overflow-hidden pointer-events-auto">
       <div
         ref={containerRef}
-        className="w-full h-full cursor-grab active:cursor-grabbing"
+        className="w-full h-full touch-none cursor-grab active:cursor-grabbing"
       />
 
-      {/* SCALE & PRESET CONTROL BAR */}
-      <div className="pointer-events-auto absolute top-16 left-3 sm:left-4 z-20 flex flex-wrap items-center gap-1.5 bg-surface/90 backdrop-blur-md p-2 border border-line rounded-lg shadow-2xl max-w-[95vw]">
-        <span className={`font-mono text-[10px] font-extrabold px-2 py-1 rounded border uppercase tracking-wider block ${scaleBadge.color}`}>
-          {scaleBadge.label}
-        </span>
-
-        {activeCategories.darkmatter && (
-          <span className="font-mono text-[10px] font-extrabold px-2 py-1 rounded border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 uppercase tracking-wider block animate-pulse">
-            🌌 DARK MATTER SCAFFOLDING ACTIVE
+      {/* SCALE & PRESET CONTROL BAR (Clean, No backdrop-blur over WebGL) */}
+      {hudVisible && (
+        <div className="pointer-events-auto absolute top-16 left-3 sm:left-4 z-20 flex items-center gap-1.5 overflow-x-auto bg-surface/94 px-2.5 py-1.5 border border-line rounded-lg shadow-2xl max-w-[calc(100vw-24px)]">
+          <span className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded border uppercase tracking-wider ${scaleBadge.color}`}>
+            {scaleBadge.label}
           </span>
-        )}
 
-        <div className="flex items-center gap-1 pl-1 border-l border-line/60">
-          <button
-            type="button"
-            onClick={() => jumpScale('system')}
-            className="min-h-7 px-2 text-[11px] font-mono border border-line/60 bg-bg hover:bg-raised text-fg rounded transition-colors"
-            title="Zoom to Sun & Solar System in Orion Spur"
-          >
-            ☀️ Sun &amp; System
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpScale('jwst')}
-            className="min-h-7 px-2 text-[11px] font-mono border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-bold rounded transition-colors"
-            title="Fly camera directly to JWST at Sun-Earth L2"
-          >
-            🔭 JWST @ L2
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpScale('orion')}
-            className="min-h-7 px-2 text-[11px] font-mono border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 font-bold rounded transition-colors"
-            title="Fly camera to Orion Constellation and Orion's Belt"
-          >
-            🏹 Orion &amp; Belt
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpScale('youarehere')}
-            className="min-h-7 px-2 text-[11px] font-mono border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 font-bold rounded transition-colors"
-            title="Galactic perspective showing our Solar System inside the Milky Way spiral arms"
-          >
-            📍 You Are Here
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpPreset('sgr')}
-            className="min-h-7 px-2 text-[11px] font-mono border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-bold rounded transition-colors"
-            title="Fly to Sagittarius A* (Supermassive Black Hole at Galactic Center)"
-          >
-            🕳️ Sgr A* Core
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpScale('milkyway')}
-            className="min-h-7 px-2 text-[11px] font-mono border border-line/60 bg-bg hover:bg-raised text-flare font-bold rounded transition-colors"
-            title="Zoom out to view 3D Milky Way Spiral Galaxy"
-          >
-            🌌 Milky Way
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpScale('localgroup')}
-            className="min-h-7 px-2 text-[11px] font-mono border border-line/60 bg-bg hover:bg-raised text-signal font-bold rounded transition-colors"
-            title="Zoom out to Local Group (Andromeda, Triangulum, LMC)"
-          >
-            🪐 Local Group
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpScale('deepspace')}
-            className="min-h-7 px-2 text-[11px] font-mono border border-line/60 bg-bg hover:bg-raised text-purple-300 font-bold rounded transition-colors"
-            title="Zoom out to Observable Universe & Quasars"
-          >
-            💫 Deep Space
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowGalacticTelemetry(!showGalacticTelemetry)}
-            className={`min-h-7 px-2 text-[11px] font-mono border rounded transition-colors ${
-              showGalacticTelemetry
-                ? 'border-amber-500/60 bg-amber-500/20 text-amber-300 font-bold'
-                : 'border-line/60 bg-bg text-muted hover:text-fg'
-            }`}
-            title="Toggle Live Real-Time Galactic Orbit & Solar System Telemetry"
-          >
-            🧭 Galactic HUD
-          </button>
-        </div>
+          {activeCategories.darkmatter && (
+            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 uppercase tracking-wider">
+              Dark Matter Web
+            </span>
+          )}
 
-        <div className="hidden xl:flex items-center gap-1 pl-1 border-l border-line/60">
-          <button
-            type="button"
-            onClick={() => jumpPreset('andromeda')}
-            className="min-h-7 px-2 text-[10px] font-mono border border-line/60 bg-bg hover:bg-raised text-fg rounded transition-colors"
-          >
-            Andromeda (M31)
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpPreset('m87')}
-            className="min-h-7 px-2 text-[10px] font-mono border border-line/60 bg-bg hover:bg-raised text-fg rounded transition-colors"
-          >
-            M87* Black Hole Jet
-          </button>
-          <button
-            type="button"
-            onClick={() => jumpPreset('ton618')}
-            className="min-h-7 px-2 text-[10px] font-mono border border-line/60 bg-bg hover:bg-raised text-fg rounded transition-colors"
-          >
-            TON 618 Quasar
-          </button>
+          <div className="flex items-center gap-1.5 pl-1.5 border-l border-line/60 shrink-0">
+            <button
+              type="button"
+              onClick={() => jumpScale('system')}
+              className="min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border border-line/60 bg-bg hover:bg-raised text-fg rounded transition-colors whitespace-nowrap"
+              title="Zoom to Sun & Solar System in Orion Spur"
+            >
+              Solar System
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpScale('jwst')}
+              className="min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-semibold rounded transition-colors whitespace-nowrap"
+              title="Fly camera directly to JWST at Sun-Earth L2"
+            >
+              JWST @ L2
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpPreset('voyager1')}
+              className="min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border border-teal-500/40 bg-teal-500/10 hover:bg-teal-500/20 text-signal font-semibold rounded transition-colors whitespace-nowrap"
+              title="Fly to Voyager 1 beyond the Heliopause (>166 AU)"
+            >
+              Voyager 1
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpPreset('voyager2')}
+              className="min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border border-teal-500/30 bg-teal-500/10 hover:bg-teal-500/20 text-cyan-300 font-semibold rounded transition-colors whitespace-nowrap"
+              title="Fly to Voyager 2 beyond the Heliopause (>138 AU)"
+            >
+              Voyager 2
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpPreset('halley')}
+              className="min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border border-sky-500/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 font-semibold rounded transition-colors whitespace-nowrap"
+              title="Fly to 1P/Halley Comet & twin anti-solar tails"
+            >
+              1P/Halley
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpPreset('apophis')}
+              className="min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-semibold rounded transition-colors whitespace-nowrap"
+              title="Inspect Earth Near-Miss Asteroid 99942 Apophis"
+            >
+              Near-Miss
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpScale('orion')}
+              className="min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border border-line/60 bg-bg hover:bg-raised text-cyan-300 rounded transition-colors whitespace-nowrap"
+              title="Fly camera to Orion Constellation and Orion's Belt"
+            >
+              Orion
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpScale('milkyway')}
+              className="min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border border-line/60 bg-bg hover:bg-raised text-flare font-semibold rounded transition-colors whitespace-nowrap"
+              title="Zoom out to view 3D Barred Spiral Milky Way Galaxy"
+            >
+              Milky Way
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpScale('localgroup')}
+              className="min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border border-line/60 bg-bg hover:bg-raised text-signal rounded transition-colors whitespace-nowrap"
+              title="Zoom out to Local Group (Andromeda, Triangulum, LMC)"
+            >
+              Local Group
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpScale('deepspace')}
+              className="min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border border-line/60 bg-bg hover:bg-raised text-purple-300 rounded transition-colors whitespace-nowrap"
+              title="Zoom out to Observable Universe & Quasars"
+            >
+              Deep Space
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                haptics.tap();
+                setShowGalacticTelemetry(!showGalacticTelemetry);
+              }}
+              className={`min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border rounded transition-colors whitespace-nowrap ${
+                showGalacticTelemetry
+                  ? 'border-amber-500/60 bg-amber-500/20 text-amber-300 font-bold'
+                  : 'border-line/60 bg-bg text-muted hover:text-fg'
+              }`}
+              title="Toggle Live Real-Time Galactic Orbit & Solar System Telemetry"
+            >
+              Galactic HUD
+            </button>
+            <button
+              type="button"
+              onClick={toggleXRSession}
+              className={`min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border rounded transition-colors whitespace-nowrap flex items-center gap-1 ${
+                inXR
+                  ? 'border-signal bg-signal text-signal-ink font-bold'
+                  : xrSupported
+                  ? 'border-purple-400/60 bg-purple-500/20 text-purple-200 hover:bg-purple-500/30 font-semibold'
+                  : 'border-line/60 bg-bg text-muted hover:text-fg'
+              }`}
+              title={
+                inXR
+                  ? 'Exit immersive WebXR VR session'
+                  : xrSupported
+                  ? 'Enter immersive WebXR Virtual Reality'
+                  : 'WebXR Immersive VR (connect VR headset or WebXR Emulator)'
+              }
+              aria-label={inXR ? 'Exit WebXR Virtual Reality' : 'Enter WebXR Virtual Reality'}
+            >
+              <Glasses className="w-3.5 h-3.5" />
+              <span>{inXR ? 'Exit VR' : 'Enter VR'}</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
+
+      {hudVisible && xrNotice && (
+        <div className="pointer-events-auto absolute top-28 right-3 sm:right-4 z-30 max-w-xs rounded-lg border border-purple-400/50 bg-surface/96 px-3 py-2 font-mono text-[11px] text-purple-200 shadow-2xl">
+          {xrNotice}
+        </div>
+      )}
 
       {/* REAL-TIME GALACTIC ORBIT KINEMATICS FLOATING HUD */}
-      {showGalacticTelemetry && (
-        <div className="pointer-events-auto absolute top-28 left-3 sm:left-4 z-20 w-80 max-w-[90vw] p-3 rounded-lg bg-surface/92 backdrop-blur-md border border-line shadow-2xl font-mono text-xs text-fg space-y-2">
+      {hudVisible && showGalacticTelemetry && (
+        <div className="pointer-events-auto absolute top-28 left-3 sm:left-4 z-20 w-80 max-w-[90vw] p-3 rounded-lg bg-surface/95 border border-line shadow-2xl font-mono text-xs text-fg space-y-2">
           <div className="flex items-center justify-between border-b border-line/60 pb-1.5">
-            <span className="font-bold text-amber-300 flex items-center gap-1.5 uppercase text-[11px]">
-              🌌 Solar Galactic Orbit Kinematics
+            <span className="font-bold text-amber-300 uppercase text-[11px]">
+              Solar Galactic Orbit Kinematics
             </span>
             <button
               type="button"
@@ -1630,13 +1941,13 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
           </div>
 
           <div className="pt-1.5 border-t border-line/40 flex items-center justify-between text-[10px] text-muted">
-            <span>Heliosphere: ~120 AU</span>
+            <span>Heliopause: ~120 AU</span>
             <button
               type="button"
               onClick={() => jumpScale('youarehere')}
               className="text-cyan-400 hover:underline font-bold"
             >
-              Fly to You Are Here ↗
+              Fly to Orion Spur ↗
             </button>
           </div>
         </div>

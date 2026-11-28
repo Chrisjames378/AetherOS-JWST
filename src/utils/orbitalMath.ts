@@ -86,17 +86,26 @@ export const ASTEROID_COMET_ELEMENTS: Record<string, OrbitalElements> = {
   eros: { a: 1.45824, e: 0.22288, i: 10.8285, om: 304.268, w: 178.918, ma: 62.511, n: 0.559705, epoch: EPOCH_H },
   bennu: { a: 1.12592, e: 0.20368, i: 6.0330, om: 1.9665, w: 66.401, ma: 162.386, n: 0.824984, epoch: EPOCH_M },
   apophis: { a: 0.92236, e: 0.19115, i: 3.3410, om: 203.894, w: 126.680, ma: 175.330, n: 1.112638, epoch: EPOCH_H },
+  duende: { a: 0.91029, e: 0.08941, i: 11.608, om: 146.996, w: 271.095, ma: 318.4, n: 1.13482, epoch: 2456339.5 },
+  meteor_2023bu: { a: 1.0734, e: 0.0837, i: 3.745, om: 306.84, w: 353.21, ma: 14.2, n: 0.8861, epoch: 2459971.5 },
+  meteor_2024yr4: { a: 2.517, e: 0.6615, i: 3.408, om: 271.37, w: 134.36, ma: 352.1, n: 0.2468, epoch: 2460676.5 },
+  perseids: { a: 26.092, e: 0.9632, i: 113.45, om: 139.38, w: 152.98, ma: 65.4, n: 0.00739, epoch: EPOCH_M },
   ryugu: { a: 1.19092, e: 0.19107, i: 5.8664, om: 251.290, w: 211.609, ma: 62.341, n: 0.758369, epoch: EPOCH_H },
-  halley: { a: 41.8151, e: 0.26818, i: 17.4737, om: 110.594, w: 123.809, ma: 43.587, n: 0.003645, epoch: EPOCH_M },
+  halley: { a: 17.83414, e: 0.96714, i: 162.26269, om: 58.42008, w: 111.33249, ma: 0, n: 0.013097, epoch: 2474036.5 },
+  comet67p: { a: 3.4628, e: 0.64102, i: 7.0405, om: 50.147, w: 12.780, ma: 0, n: 0.15316, epoch: 2457247.5 },
+  pluto: { a: 39.482, e: 0.2488, i: 17.16, om: 110.299, w: 113.834, ma: 14.53, n: 0.003974, epoch: 2451545.0 },
+  eris: { a: 67.864, e: 0.43607, i: 44.04, om: 35.951, w: 151.639, ma: 205.989, n: 0.001763, epoch: 2451545.0 },
   halebopp: { a: 181.112, e: 0.99489, i: 89.7357, om: 281.806, w: 130.726, ma: 4.356, n: 0.000404, epoch: EPOCH_M },
   neowise: { a: 408.482, e: 0.99929, i: 128.975, om: 60.997, w: 37.232, ma: 0.2714, n: 0.000119, epoch: EPOCH_M },
   parker: { a: 0.38843, e: 0.88203, i: 3.3911, om: 76.483, w: 68.639, ma: 87.096, n: 4.07125, epoch: EPOCH_M },
+  starship_mars: { a: 1.262, e: 0.208, i: 1.85, om: 49.5, w: 0.0, ma: 42.0, n: 0.6947, epoch: EPOCH_M },
 };
 
 // Moons around planets
 export const MOON_ELEMENTS: Record<string, { parent: string; a: number; e: number; i: number; om: number; w: number; ma: number; n: number; epoch: number }> = {
   titan: { parent: 'saturn', a: 0.008168, e: 0.02875, i: 27.706, om: 169.081, w: 178.262, ma: 282.615, n: 22.574, epoch: EPOCH_M },
   triton: { parent: 'neptune', a: 0.002371, e: 0.00011, i: 129.128, om: 222.855, w: 112.674, ma: 154.071, n: 61.255, epoch: EPOCH_M },
+  charon: { parent: 'pluto', a: 0.000131, e: 0.0002, i: 119.59, om: 223.046, w: 0, ma: 140, n: 56.36, epoch: EPOCH_M },
   juno: { parent: 'jupiter', a: 0.01971, e: 0.9730, i: 100.318, om: 292.815, w: 103.999, ma: 184.265, n: 11.0085, epoch: EPOCH_M },
 };
 
@@ -105,6 +114,7 @@ export const COASTING_PROBES: Record<string, { x: number; y: number; z: number; 
   voyager1: { x: -32.157, y: -164.865, z: 36.390, vx: -0.0011955, vy: -0.0094713, vz: 0.0020829 },
   voyager2: { x: 39.878, y: -61.068, z: -124.212, vx: 0.0024277, vy: -0.0023495, vz: -0.0081425 },
   newhorizons: { x: 20.832, y: -58.014, z: -22.657, vx: 0.0030656, vy: -0.0067312, vz: -0.0026089 },
+  pioneer10: { x: 112.4, y: 74.2, z: -18.5, vx: 0.0056, vy: 0.0037, vz: -0.0009 },
 };
 
 // Deep sky objects: Right Ascension (deg), Declination (deg), Shell distance in 3D scene
@@ -401,16 +411,17 @@ export function computeCelestialPosition(id: string, timeMs: number, out: Vector
     return true;
   }
 
-  // 9. Satellites in Earth Orbit (ISS, Hubble, TESS, Chandra, Landsat 9)
+  // 9. Satellites & parent-bound lunar/Martian spacecraft (Earth, Moon, Mars)
   const satSpec = CELESTIAL_MAP.get(id);
-  if (satSpec && satSpec.category === 'satellite') {
-    const earthPos = { x: 0, y: 0, z: 0 };
-    if (computeCelestialPosition('earth', timeMs, earthPos)) {
+  if (satSpec && (satSpec.category === 'satellite' || satSpec.parent === 'moon' || satSpec.parent === 'mars')) {
+    const parentId = satSpec.parent || 'earth';
+    const parentPos = { x: 0, y: 0, z: 0 };
+    if (computeCelestialPosition(parentId, timeMs, parentPos)) {
       const angle = (satSpec.phase + satSpec.speed * (timeMs / 86400000) * TWO_PI) % TWO_PI;
       const r = satSpec.radius;
-      out.x = earthPos.x + Math.cos(angle) * r;
-      out.y = earthPos.y + satSpec.y;
-      out.z = earthPos.z + Math.sin(angle) * r;
+      out.x = parentPos.x + Math.cos(angle) * r;
+      out.y = parentPos.y + satSpec.y;
+      out.z = parentPos.z + Math.sin(angle) * r;
       return true;
     }
   }
@@ -464,8 +475,8 @@ export function generateOrbitPath(id: string, timeMs: number): [number, number, 
 
   if (kepEl) {
     const periodDays = Math.abs(360 / kepEl.n);
-    if (periodDays > 200000) return null; // Avoid drawing infinite hyperbolic arcs
-    const steps = 120;
+    if (periodDays > 400000) return null; // Avoid drawing open hyperbolic arcs
+    const steps = 160;
     const points: [number, number, number][] = [];
     for (let i = 0; i <= steps; i++) {
       const stepDeltaDays = (i / steps) * periodDays;
@@ -513,22 +524,103 @@ export function formatDistanceMetric(id: string, timeMs: number): string {
     return 'On Mars at Jezero Crater (18.38°N 77.58°E). Surface rover.';
   }
 
-  if (id === 'voyager1') {
-    const deltaDays = toJulianDate(timeMs) - EPOCH_M;
-    const c = COASTING_PROBES.voyager1;
-    const distAu = Math.hypot(c.x + c.vx * deltaDays, c.y + c.vy * deltaDays, c.z + c.vz * deltaDays);
-    return `${distAu.toFixed(2)} AU from Sun · Interstellar space`;
+  if (id === 'artemis2' || id === 'starship_hls' || id === 'capstone') {
+    return `${CELESTIAL_MAP.get(id)?.metric || 'Cislunar / NRHO'} · Earth–Moon System`;
   }
 
-  if (id === 'voyager2') {
+  if (id === 'escapade') {
+    return 'Mars Magnetosphere Orbit · Joint NASA / Rocket Lab NZ';
+  }
+
+  if (id === 'methane_sat' || id === 'rocketlab_electron' || id === 'spacex_starlink') {
+    return CELESTIAL_MAP.get(id)?.metric || 'Low Earth Orbit';
+  }
+
+  if (id === 'voyager1' || id === 'voyager2' || id === 'newhorizons' || id === 'pioneer10') {
     const deltaDays = toJulianDate(timeMs) - EPOCH_M;
-    const c = COASTING_PROBES.voyager2;
+    const c = COASTING_PROBES[id];
     const distAu = Math.hypot(c.x + c.vx * deltaDays, c.y + c.vy * deltaDays, c.z + c.vz * deltaDays);
-    return `${distAu.toFixed(2)} AU from Sun · Interstellar space`;
+    const zone = id === 'newhorizons' ? 'Kuiper Belt' : 'Interstellar space (beyond Heliopause)';
+    return `${distAu.toFixed(2)} AU from Sun · ${zone}`;
+  }
+
+  const kepEl = ASTEROID_COMET_ELEMENTS[id];
+  if (kepEl) {
+    const jd = toJulianDate(timeMs);
+    const v = { x: 0, y: 0, z: 0 };
+    solveKeplerOrbit(kepEl, jd - kepEl.epoch, v);
+    const distAu = Math.hypot(v.x, v.y, v.z);
+    return `${distAu.toFixed(distAu < 10 ? 3 : 2)} AU from Sun · Keplerian ephemeris`;
   }
 
   const spec = CELESTIAL_MAP.get(id);
   return spec?.metric || '';
+}
+
+// Compute true heliocentric vector in AU for any Keplerian or coasting object
+export function computeHeliocentricAU(id: string, timeMs: number, out: Vector3D): boolean {
+  if (id === 'sun') {
+    out.x = 0; out.y = 0; out.z = 0;
+    return true;
+  }
+  const astroBody = ASTRONOMY_BODIES[id];
+  if (astroBody) {
+    try {
+      const h = Astronomy.HelioVector(astroBody, Astronomy.MakeTime(new Date(timeMs)));
+      out.x = h.x; out.y = h.y; out.z = h.z;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const kepEl = ASTEROID_COMET_ELEMENTS[id];
+  if (kepEl) {
+    const jd = toJulianDate(timeMs);
+    solveKeplerOrbit(kepEl, jd - kepEl.epoch, tempVec1);
+    eclipticToEquatorial(tempVec1, out);
+    return true;
+  }
+  const coast = COASTING_PROBES[id];
+  if (coast) {
+    const deltaDays = toJulianDate(timeMs) - EPOCH_M;
+    out.x = coast.x + coast.vx * deltaDays;
+    out.y = coast.y + coast.vy * deltaDays;
+    out.z = coast.z + coast.vz * deltaDays;
+    return true;
+  }
+  return false;
+}
+
+export interface VoyagerLiveStats {
+  earthAu: number;
+  sunAu: number;
+  earthKm: number;
+  sunKm: number;
+  oneWayLightHours: number;
+  roundTripLightHours: number;
+}
+
+export function getVoyagerLiveStats(id: 'voyager1' | 'voyager2', timeMs: number): VoyagerLiveStats {
+  const probeVec: Vector3D = { x: 0, y: 0, z: 0 };
+  const earthVec: Vector3D = { x: 0, y: 0, z: 0 };
+  computeHeliocentricAU(id, timeMs, probeVec);
+  computeHeliocentricAU('earth', timeMs, earthVec);
+
+  const sunAu = Math.hypot(probeVec.x, probeVec.y, probeVec.z);
+  const earthAu = Math.hypot(probeVec.x - earthVec.x, probeVec.y - earthVec.y, probeVec.z - earthVec.z);
+  const earthKm = earthAu * AU_KM;
+  const sunKm = sunAu * AU_KM;
+  const SPEED_OF_LIGHT_KM_S = 299792.458;
+  const oneWayLightHours = earthKm / SPEED_OF_LIGHT_KM_S / 3600;
+
+  return {
+    earthAu,
+    sunAu,
+    earthKm,
+    sunKm,
+    oneWayLightHours,
+    roundTripLightHours: oneWayLightHours * 2,
+  };
 }
 
 // Kepler benchmark for Orbit Bench modal

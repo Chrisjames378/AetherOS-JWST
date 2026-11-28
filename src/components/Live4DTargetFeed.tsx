@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   X,
   Maximize2,
@@ -8,8 +8,23 @@ import {
   Pause,
   Play,
   Sliders,
+  Gauge,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowDown,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Crosshair,
 } from 'lucide-react';
-import { JWST4DViewport } from './JWST4DViewport';
+import {
+  CameraPositionReadout,
+  CameraVantage,
+  JWST4DViewport,
+  LODLevel,
+  ViewportPerfStats,
+} from './JWST4DViewport';
 import {
   OBSERVATION_SCHEDULE,
   ScienceObservationTarget,
@@ -22,6 +37,15 @@ interface Live4DTargetFeedProps {
   onExpandViewfinder: (targetId: string) => void;
   onClose: () => void;
 }
+
+const LOD_MODES: Array<'AUTO' | LODLevel> = ['AUTO', 'ULTRA', 'HIGH', 'BALANCED', 'ECO'];
+const VANTAGE_PRESETS: Array<{ id: CameraVantage; label: string }> = [
+  { id: 'DEFAULT', label: '3/4' },
+  { id: 'FRONT', label: 'Front' },
+  { id: 'SIDE', label: 'Side' },
+  { id: 'POLAR', label: 'Polar' },
+  { id: 'CLOSE', label: 'Close' },
+];
 
 export const Live4DTargetFeed: React.FC<Live4DTargetFeedProps> = ({
   target,
@@ -36,13 +60,89 @@ export const Live4DTargetFeed: React.FC<Live4DTargetFeedProps> = ({
   const [isPlaying4D, setIsPlaying4D] = useState<boolean>(true);
   const [showSpacetimeGrid, setShowSpacetimeGrid] = useState<boolean>(true);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
+  const [lodMode, setLodMode] = useState<'AUTO' | LODLevel>('AUTO');
+
+  const [opticalViewMode, setOpticalViewMode] = useState<'ORBITAL' | 'HIGH_MAG'>('HIGH_MAG');
+  const [transitionSeq, setTransitionSeq] = useState<number>(0);
+  const [cameraVantage, setCameraVantage] = useState<CameraVantage>('DEFAULT');
+  const [vantageSeq, setVantageSeq] = useState<number>(0);
+  const [panNudge, setPanNudge] = useState<{ dx: number; dy: number; dz: number; seq: number } | undefined>(
+    undefined
+  );
+  const [camPos, setCamPos] = useState<CameraPositionReadout>({ x: 0, y: 0, z: 4.1, dist: 4.1 });
+
+  const [perfStats, setPerfStats] = useState<ViewportPerfStats>({
+    fps: 60,
+    frameTimeMs: 16.7,
+    p95FrameTimeMs: 16.7,
+    droppedFrames: 0,
+    lodLevel: 'ULTRA',
+    pixelRatio: 1,
+    particleRatio: 1,
+    autoDownsampled: false,
+  });
+  const [fpsHistory, setFpsHistory] = useState<number[]>([60, 60, 60, 60, 60]);
 
   useEffect(() => {
     setWavelengthUm(initialWavelengthUm ?? target.defaultWavelengthUm);
+    setCameraVantage('DEFAULT');
+    setVantageSeq((s) => s + 1);
   }, [target.id, initialWavelengthUm, target.defaultWavelengthUm]);
 
+  const handlePerfUpdate = useCallback((stats: ViewportPerfStats) => {
+    setPerfStats(stats);
+    setFpsHistory((prev) => {
+      const next = [...prev, stats.fps];
+      return next.length > 20 ? next.slice(next.length - 20) : next;
+    });
+  }, []);
+
+  const triggerNudge = useCallback((dx: number, dy: number, dz: number) => {
+    setPanNudge((prev) => ({
+      dx,
+      dy,
+      dz,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }, []);
+
+  const selectVantage = useCallback((vantage: CameraVantage) => {
+    setCameraVantage(vantage);
+    setVantageSeq((s) => s + 1);
+  }, []);
+
+  const cycleLodMode = () => {
+    setLodMode((curr) => {
+      const idx = LOD_MODES.indexOf(curr);
+      return LOD_MODES[(idx + 1) % LOD_MODES.length];
+    });
+  };
+
+  const fpsColorClass =
+    perfStats.fps >= 55
+      ? 'text-emerald-400'
+      : perfStats.fps >= 40
+      ? 'text-amber-300'
+      : 'text-rose-400';
+
+  const lodBadgeClass =
+    perfStats.lodLevel === 'ULTRA' || perfStats.lodLevel === 'HIGH'
+      ? 'border-signal/40 bg-signal/15 text-signal'
+      : perfStats.lodLevel === 'BALANCED'
+      ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
+      : 'border-rose-400/50 bg-rose-500/15 text-rose-300';
+
+  const sparkPoints = fpsHistory
+    .map((val, i) => {
+      const x = fpsHistory.length > 1 ? (i / (fpsHistory.length - 1)) * 52 : 0;
+      const clamped = Math.max(10, Math.min(65, val));
+      const y = 14 - ((clamped - 10) / 55) * 12;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+
   return (
-    <aside className="pointer-events-auto absolute bottom-16 left-3 sm:left-[240px] z-30 w-[min(360px,calc(100vw-24px))] rounded-xl border border-signal/40 bg-surface shadow-2xl overflow-hidden font-mono text-fg">
+    <aside className="pointer-events-auto absolute bottom-16 left-3 sm:left-[240px] z-30 w-[min(390px,calc(100vw-24px))] rounded-xl border border-signal/40 bg-surface shadow-2xl overflow-hidden font-mono text-fg">
       {/* Header Bar */}
       <div className="flex items-center justify-between gap-2 px-3 py-2 bg-bg border-b border-line">
         <div className="flex items-center gap-2 min-w-0">
@@ -88,7 +188,7 @@ export const Live4DTargetFeed: React.FC<Live4DTargetFeedProps> = ({
       {!isCollapsed && (
         <>
           {/* Live 4D WebGL Viewport */}
-          <div className="relative h-48 w-full bg-[#020409]">
+          <div className="relative h-52 w-full bg-[#020409]">
             <JWST4DViewport
               targetId={target.id}
               wavelengthUm={wavelengthUm}
@@ -100,14 +200,175 @@ export const Live4DTargetFeed: React.FC<Live4DTargetFeedProps> = ({
               showMicroshutters={false}
               showGuider={true}
               compact={true}
+              lodMode={lodMode}
+              opticalViewMode={opticalViewMode}
+              transitionSeq={transitionSeq}
+              cameraVantage={cameraVantage}
+              vantageSeq={vantageSeq}
+              panNudge={panNudge}
+              onPerformanceUpdate={handlePerfUpdate}
+              onCameraMove={setCamPos}
             />
 
-            {/* Compact Telemetry Stamp */}
+            {/* Solid Telemetry Stamps (no backdrop-blur over WebGL) */}
             <div className="pointer-events-none absolute top-2 left-2 px-1.5 py-0.5 rounded bg-bg/92 border border-line text-[9px] text-flare font-bold">
               λ = {wavelengthUm.toFixed(2)} µm · 3D+Δt
             </div>
+            <div className="pointer-events-none absolute top-2 right-2 px-1.5 py-0.5 rounded bg-bg/92 border border-line text-[9px] text-signal font-semibold">
+              XYZ [{camPos.x.toFixed(1)}, {camPos.y.toFixed(1)}, {camPos.z.toFixed(1)}]
+            </div>
+            <div className="pointer-events-none absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-bg/92 border border-line text-[9px] text-muted flex items-center gap-1">
+              <Crosshair className="w-2.5 h-2.5 text-signal" />
+              <span>Dbl-click feature to aim · Drag/Pan</span>
+            </div>
             <div className="pointer-events-none absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-bg/92 border border-line text-[9px] text-muted">
               {target.distance}
+            </div>
+          </div>
+
+          {/* 60 FPS Performance Monitoring & Automatic LOD Downsampling Strip */}
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-raised border-t border-line text-[10px]">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Gauge className={`w-3.5 h-3.5 shrink-0 ${fpsColorClass}`} />
+              <span className={`font-bold ${fpsColorClass}`}>
+                {perfStats.fps} FPS
+              </span>
+              <span className="text-muted text-[9px]">
+                {perfStats.frameTimeMs.toFixed(1)}ms · p95 {perfStats.p95FrameTimeMs.toFixed(1)}ms
+              </span>
+              {perfStats.droppedFrames > 0 && (
+                <span className="text-[9px] text-amber-300" title="Frames exceeding 16.7ms 60 FPS budget">
+                  · {perfStats.droppedFrames} drop
+                </span>
+              )}
+              <svg
+                width="52"
+                height="16"
+                viewBox="0 0 52 16"
+                className="shrink-0 hidden sm:block ml-0.5"
+                aria-label="FPS trend"
+              >
+                <line x1="0" y1="3" x2="52" y2="3" stroke="#2a3548" strokeWidth="0.8" strokeDasharray="2 2" />
+                <polyline
+                  fill="none"
+                  stroke={perfStats.fps >= 55 ? '#34d399' : perfStats.fps >= 40 ? '#fcd34d' : '#fb7185'}
+                  strokeWidth="1.4"
+                  points={sparkPoints}
+                />
+              </svg>
+            </div>
+
+            <button
+              type="button"
+              onClick={cycleLodMode}
+              className={`px-1.5 py-0.5 rounded border text-[9px] font-bold transition-colors shrink-0 ${lodBadgeClass}`}
+              title={`LOD Mode: ${lodMode} (Target 60 FPS · DPR ${perfStats.pixelRatio}× · ${Math.round(perfStats.particleRatio * 100)}% particles). Click to cycle AUTO / ULTRA / HIGH / BALANCED / ECO.`}
+            >
+              {lodMode === 'AUTO'
+                ? `AUTO ${perfStats.autoDownsampled ? '↓ ' : ''}${perfStats.lodLevel}`
+                : `LOD: ${perfStats.lodLevel}`}
+            </button>
+          </div>
+
+          {/* Real-Time Position & Vantage Camera Controls */}
+          <div className="px-2.5 py-1.5 bg-surface border-t border-line space-y-1.5 text-[9.5px]">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-muted uppercase tracking-wider font-bold shrink-0">Vantage:</span>
+              <div className="flex items-center gap-1 flex-wrap justify-end">
+                {VANTAGE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => selectVantage(preset.id)}
+                    className={`px-1.5 py-0.5 rounded border transition-colors ${
+                      cameraVantage === preset.id
+                        ? 'border-signal bg-signal/15 text-signal font-bold'
+                        : 'border-line bg-bg text-muted hover:text-fg'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpticalViewMode((m) => (m === 'HIGH_MAG' ? 'ORBITAL' : 'HIGH_MAG'));
+                    setTransitionSeq((n) => n + 1);
+                  }}
+                  className={`px-1.5 py-0.5 rounded border transition-colors font-bold ${
+                    opticalViewMode === 'HIGH_MAG'
+                      ? 'border-flare/50 bg-flare/15 text-flare'
+                      : 'border-signal/50 bg-signal/15 text-signal'
+                  }`}
+                  title="Switch 3D-to-Target Orbital / High-Mag Lock"
+                >
+                  {opticalViewMode === 'HIGH_MAG' ? 'Lock' : 'Orbital'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-muted uppercase tracking-wider font-bold shrink-0">
+                Move Cam:
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => triggerNudge(-0.45, 0, 0)}
+                  className="p-1 rounded bg-bg hover:bg-raised border border-line text-fg"
+                  title="Pan Left"
+                >
+                  <ArrowLeft className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerNudge(0, 0.4, 0)}
+                  className="p-1 rounded bg-bg hover:bg-raised border border-line text-fg"
+                  title="Pan Up"
+                >
+                  <ArrowUp className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerNudge(0, -0.4, 0)}
+                  className="p-1 rounded bg-bg hover:bg-raised border border-line text-fg"
+                  title="Pan Down"
+                >
+                  <ArrowDown className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerNudge(0.45, 0, 0)}
+                  className="p-1 rounded bg-bg hover:bg-raised border border-line text-fg"
+                  title="Pan Right"
+                >
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerNudge(0, 0, 0.65)}
+                  className="p-1 rounded bg-bg hover:bg-raised border border-line text-signal"
+                  title="Move Closer (Dolly In)"
+                >
+                  <ZoomIn className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerNudge(0, 0, -0.65)}
+                  className="p-1 rounded bg-bg hover:bg-raised border border-line text-muted hover:text-fg"
+                  title="Move Back (Dolly Out)"
+                >
+                  <ZoomOut className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectVantage('DEFAULT')}
+                  className="p-1 rounded bg-bg hover:bg-raised border border-line text-flare"
+                  title="Recenter Target"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                </button>
+              </div>
             </div>
           </div>
 

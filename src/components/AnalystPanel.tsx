@@ -165,7 +165,7 @@ export const AnalystPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     return `Analysis logged for query: "${q}". Telemetry metrics confirm nominal operating envelopes across thermal, electrical, and attitude control subsystems.`;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const query = inputVal.trim();
     if (!query || isThinking) return;
@@ -174,11 +174,34 @@ export const AnalystPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     setIsThinking(true);
     setMessages((prev) => [...prev, { role: 'you', text: query }]);
 
-    setTimeout(() => {
-      const answer = generateAnswer(query);
-      setMessages((prev) => [...prev, { role: 'analyst', text: answer }]);
+    try {
+      const res = await fetch('/api/gemini/navigator', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: query,
+          appContext: {
+            panel: 'Observatory Analyst',
+            latestTelemetry: latest,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `Telemetry AI error (${res.status})`);
+      }
+      setMessages((prev) => [...prev, { role: 'analyst', text: data.text }]);
+    } catch (err: any) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'analyst',
+          text: `${generateAnswer(query)} (Live AI note: ${err?.message || 'offline'})`,
+        },
+      ]);
+    } finally {
       setIsThinking(false);
-    }, 400);
+    }
   };
 
   const handleAddLog = (e: React.FormEvent) => {

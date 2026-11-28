@@ -14,9 +14,25 @@ import {
   Sliders,
   Sparkles,
   Grid3X3,
+  Activity,
+  ZoomIn,
+  ZoomOut,
+  Gauge,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowDown,
+  RotateCcw,
+  Crosshair,
 } from 'lucide-react';
 import { getFullTravelMetrics } from '../utils/distanceCalculator';
-import { JWST4DViewport } from './JWST4DViewport';
+import {
+  CameraPositionReadout,
+  CameraVantage,
+  JWST4DViewport,
+  LODLevel,
+  ViewportPerfStats,
+} from './JWST4DViewport';
 
 export interface ScienceObservationTarget {
   id: string;
@@ -223,6 +239,91 @@ export const OBSERVATION_SCHEDULE: ScienceObservationTarget[] = [
       'Narrowband infrared imaging revealing glowing H₃⁺ polar auroral curtains, Great Red Spot storms, and tenuous rings.',
     visualTheme: 'planet',
   },
+  {
+    id: 'halley_target',
+    name: '1P/Halley (Nucleus & Twin Ion/Dust Tails)',
+    catalogId: 'halley',
+    type: 'Short-Period Retrograde Comet (e = 0.967)',
+    instrument: 'NIRSpec',
+    filters: ['F200W (2.0µm Coma)', 'F444W (4.4µm CO/CO₂)'],
+    defaultWavelengthUm: 2.7,
+    ra: '06h 42m 11.0s',
+    dec: '+14° 22′ 08″',
+    distance: '35.1 AU (inbound aphelion arc)',
+    expTotalSec: 1500,
+    expCurrentSec: 1120,
+    description:
+      'Spectral coma diagnostics tracking water vapor (H₂O), CO₂, and CO outgassing vents alongside the anti-solar blue ion plasma and golden dust tails.',
+    visualTheme: 'jet',
+  },
+  {
+    id: 'voyager1_target',
+    name: 'Voyager 1 & Interstellar Heliopause',
+    catalogId: 'voyager1',
+    type: 'Interstellar Probe (>166 AU · Golden Record)',
+    instrument: 'MIRI',
+    filters: ['F770W (7.7µm Dust)', 'F1500W (15µm LISM)'],
+    defaultWavelengthUm: 7.7,
+    ra: '17h 12m 36.0s',
+    dec: '+12° 10′ 48″',
+    distance: '166.4 AU (22.9 light-hours)',
+    expTotalSec: 1800,
+    expCurrentSec: 1350,
+    description:
+      'High-magnification 4D boresight on Voyager 1 crossing the interstellar plasma wave bow beyond the Heliopause with 3.7 m dish, RTG boom, and 24k Golden Record.',
+    visualTheme: 'cluster',
+  },
+  {
+    id: 'saturn_target',
+    name: 'Saturn (Cassini Rings & Titan)',
+    catalogId: 'saturn',
+    type: 'Ringed Gas Giant System',
+    instrument: 'NIRCam',
+    filters: ['F212N (2.12µm Ring Ice)', 'F323N (3.23µm Haze)'],
+    defaultWavelengthUm: 2.12,
+    ra: '23h 48m 19.2s',
+    dec: '-03° 14′ 52″',
+    distance: '9.58 AU (80 light-minutes)',
+    expTotalSec: 1200,
+    expCurrentSec: 940,
+    description:
+      'Crystalline water-ice ring bands separated by the Cassini Division alongside upper-atmosphere hydrocarbon haze and satellite Titan.',
+    visualTheme: 'planet',
+  },
+  {
+    id: 'orion_m42_target',
+    name: 'Great Orion Nebula (M42 Trapezium Bar)',
+    catalogId: 'm42',
+    type: 'Diffuse Starburst Nursery & PDR',
+    instrument: 'NIRCam',
+    filters: ['F187N (1.87µm Pa-α)', 'F335M (3.35µm PAH)', 'F470N (4.7µm H₂)'],
+    defaultWavelengthUm: 3.35,
+    ra: '05h 35m 17.3s',
+    dec: '-05° 23′ 28″',
+    distance: '1,344 light years',
+    expTotalSec: 3200,
+    expCurrentSec: 2480,
+    description:
+      'Photodissociation region sculpted by massive OB Trapezium stars, revealing ionized PAH filaments and protoplanetary proplyd disks.',
+    visualTheme: 'nebula',
+  },
+  {
+    id: 'milkyway_core_target',
+    name: 'Milky Way Barred Spiral & Sgr A*',
+    catalogId: 'milkyway',
+    type: 'SBbc Barred Spiral Galaxy Core',
+    instrument: 'MIRI',
+    filters: ['F200W (2.0µm Starlight)', 'F770W (7.7µm Dust)'],
+    defaultWavelengthUm: 4.44,
+    ra: '17h 45m 40.0s',
+    dec: '-29° 00′ 28″',
+    distance: '26,670 light years',
+    expTotalSec: 4200,
+    expCurrentSec: 3100,
+    description:
+      'Infrared view through galactic plane dust lanes revealing the 27° triaxial stellar bar, four spiral arms, and Sagittarius A* accretion flare.',
+    visualTheme: 'galaxy',
+  },
 ];
 
 export function parseWavelengthFromFilter(filterLabel: string, fallbackUm: number): number {
@@ -243,12 +344,203 @@ export function parseWavelengthFromFilter(filterLabel: string, fallbackUm: numbe
 }
 
 export function resolveObservationTarget(idOrCatalogId: string): ScienceObservationTarget {
-  return (
+  const direct =
     OBSERVATION_SCHEDULE.find((t) => t.id === idOrCatalogId) ||
-    OBSERVATION_SCHEDULE.find((t) => t.catalogId === idOrCatalogId) ||
-    OBSERVATION_SCHEDULE[0]
-  );
+    OBSERVATION_SCHEDULE.find((t) => t.catalogId === idOrCatalogId);
+  if (direct) return direct;
+  if (idOrCatalogId === 'voyager2' || idOrCatalogId === 'pioneer10' || idOrCatalogId === 'newhorizons') {
+    return OBSERVATION_SCHEDULE.find((t) => t.id === 'voyager1_target') || OBSERVATION_SCHEDULE[0];
+  }
+  if (idOrCatalogId === 'neowise' || idOrCatalogId === 'halebopp' || idOrCatalogId === 'comet67p') {
+    return OBSERVATION_SCHEDULE.find((t) => t.id === 'halley_target') || OBSERVATION_SCHEDULE[0];
+  }
+  if (idOrCatalogId === 'sgr' || idOrCatalogId === 'andromeda') {
+    return OBSERVATION_SCHEDULE.find((t) => t.id === 'milkyway_core_target') || OBSERVATION_SCHEDULE[0];
+  }
+  return OBSERVATION_SCHEDULE[0];
 }
+
+interface SpectralFeatureBand {
+  lambdaUm: number;
+  label: string;
+  depth: number; // positive = absorption dip, negative = emission peak
+  color: string;
+}
+
+interface TargetSpectralProfile {
+  unit: string;
+  modeLabel: string;
+  baseline: number;
+  features: SpectralFeatureBand[];
+}
+
+const TARGET_SPECTRAL_PROFILES: Record<string, TargetSpectralProfile> = {
+  lhs475b_target: {
+    unit: 'ppm',
+    modeLabel: 'Transmission Spectrum (Flat Silicate)',
+    baseline: 485,
+    features: [
+      { lambdaUm: 2.8, label: 'Rock Thermal', depth: -18, color: '#fb923c' },
+      { lambdaUm: 4.3, label: 'CO₂ Test', depth: 24, color: '#f59e0b' },
+      { lambdaUm: 15.0, label: '15µm IR Flux', depth: -42, color: '#f97316' },
+    ],
+  },
+  k218b_target: {
+    unit: 'ppm',
+    modeLabel: 'Hycean Biosignature Transmission',
+    baseline: 2820,
+    features: [
+      { lambdaUm: 1.4, label: 'H₂O', depth: 65, color: '#38bdf8' },
+      { lambdaUm: 3.3, label: 'CH₄', depth: 115, color: '#2fdbc4' },
+      { lambdaUm: 4.3, label: 'CO₂', depth: 130, color: '#f59e0b' },
+      { lambdaUm: 7.7, label: 'CH₄ Bend', depth: 75, color: '#34d399' },
+    ],
+  },
+  trappist1e_target: {
+    unit: 'ppm',
+    modeLabel: 'Habitable Zone Secondary Atmosphere',
+    baseline: 5140,
+    features: [
+      { lambdaUm: 1.4, label: 'H₂O', depth: 80, color: '#38bdf8' },
+      { lambdaUm: 4.3, label: 'CO₂', depth: 120, color: '#f59e0b' },
+      { lambdaUm: 9.6, label: 'O₃ Ozone', depth: 68, color: '#a78bfa' },
+      { lambdaUm: 15.0, label: 'CO₂ Band', depth: 95, color: '#fbbf24' },
+    ],
+  },
+  gliese12b_target: {
+    unit: 'ppm',
+    modeLabel: 'Temperate Exoplanet Transmission',
+    baseline: 1620,
+    features: [
+      { lambdaUm: 1.9, label: 'H₂O', depth: 58, color: '#38bdf8' },
+      { lambdaUm: 4.3, label: 'CO₂', depth: 85, color: '#f59e0b' },
+      { lambdaUm: 11.2, label: 'Cloud Haze', depth: 40, color: '#fb923c' },
+    ],
+  },
+  wasp39b_target: {
+    unit: 'ppm',
+    modeLabel: 'Photochemical Transmission Spectrum',
+    baseline: 21400,
+    features: [
+      { lambdaUm: 1.4, label: 'H₂O', depth: 340, color: '#38bdf8' },
+      { lambdaUm: 4.05, label: 'SO₂ UV-Chem', depth: 290, color: '#2fdbc4' },
+      { lambdaUm: 4.3, label: 'CO₂', depth: 420, color: '#f59e0b' },
+      { lambdaUm: 4.7, label: 'CO', depth: 180, color: '#fb7185' },
+    ],
+  },
+  wasp96b: {
+    unit: 'ppm',
+    modeLabel: 'Water Vapor Transmission Survey',
+    baseline: 14200,
+    features: [
+      { lambdaUm: 1.4, label: 'H₂O', depth: 360, color: '#38bdf8' },
+      { lambdaUm: 1.9, label: 'H₂O', depth: 310, color: '#38bdf8' },
+      { lambdaUm: 2.7, label: 'H₂O', depth: 270, color: '#60a5fa' },
+    ],
+  },
+  carina: {
+    unit: 'MJy/sr',
+    modeLabel: 'Nebula Ionization & PAH Emission',
+    baseline: 18.5,
+    features: [
+      { lambdaUm: 1.87, label: 'Pa-α', depth: -14, color: '#38bdf8' },
+      { lambdaUm: 3.3, label: 'PAH 3.3', depth: -11, color: '#f59e0b' },
+      { lambdaUm: 4.7, label: 'H₂ Jet', depth: -16, color: '#2fdbc4' },
+      { lambdaUm: 11.3, label: 'PAH 11.3', depth: -22, color: '#fb7185' },
+    ],
+  },
+  smacs0723: {
+    unit: 'µJy',
+    modeLabel: 'High-Redshift Lensed Galaxy SED',
+    baseline: 1.8,
+    features: [
+      { lambdaUm: 1.5, label: 'Ly-α (z>10)', depth: -1.1, color: '#fb7185' },
+      { lambdaUm: 3.56, label: '[O III]', depth: -1.5, color: '#2fdbc4' },
+      { lambdaUm: 4.44, label: 'H-α Redshift', depth: -1.3, color: '#f59e0b' },
+    ],
+  },
+  pillars: {
+    unit: 'MJy/sr',
+    modeLabel: 'Mid-IR PAH & Cold Dust Continuum',
+    baseline: 24.0,
+    features: [
+      { lambdaUm: 7.7, label: 'PAH 7.7', depth: -19, color: '#f59e0b' },
+      { lambdaUm: 11.3, label: 'PAH 11.3', depth: -24, color: '#fb7185' },
+      { lambdaUm: 15.0, label: 'Warm Dust', depth: -28, color: '#a855f7' },
+    ],
+  },
+  m87jet: {
+    unit: 'mJy',
+    modeLabel: 'Synchrotron Jet & Torus Spectrum',
+    baseline: 42.0,
+    features: [
+      { lambdaUm: 5.6, label: 'Synchrotron', depth: -18, color: '#38bdf8' },
+      { lambdaUm: 10.0, label: 'Silicate Torus', depth: -26, color: '#f59e0b' },
+      { lambdaUm: 15.5, label: '[Ne III]', depth: -21, color: '#a855f7' },
+    ],
+  },
+  jupiter_aurora: {
+    unit: 'kR',
+    modeLabel: 'Polar H₃⁺ Aurora & CH₄ Bands',
+    baseline: 120.0,
+    features: [
+      { lambdaUm: 2.12, label: 'H₃⁺ Aurora', depth: -95, color: '#2fdbc4' },
+      { lambdaUm: 3.23, label: 'CH₄ Dark', depth: 75, color: '#f59e0b' },
+      { lambdaUm: 10.5, label: 'NH₃ Cloud', depth: 55, color: '#38bdf8' },
+    ],
+  },
+  halley_target: {
+    unit: 'mJy',
+    modeLabel: 'Coma Volatiles (H₂O / CO₂ / Silicate Dust)',
+    baseline: 36.0,
+    features: [
+      { lambdaUm: 2.7, label: 'H₂O Ice/Gas', depth: -28, color: '#38bdf8' },
+      { lambdaUm: 4.26, label: 'CO₂ Plume', depth: -34, color: '#2fdbc4' },
+      { lambdaUm: 10.0, label: 'Silicate Peak', depth: -24, color: '#fbbf24' },
+    ],
+  },
+  voyager1_target: {
+    unit: 'µJy',
+    modeLabel: 'Interstellar Medium Dust & Thermal RTG Signature',
+    baseline: 4.2,
+    features: [
+      { lambdaUm: 7.7, label: 'LISM Dust', depth: -2.1, color: '#38bdf8' },
+      { lambdaUm: 10.8, label: 'RTG Thermal', depth: -3.4, color: '#f59e0b' },
+      { lambdaUm: 18.0, label: 'Silicate Grain', depth: -1.9, color: '#a855f7' },
+    ],
+  },
+  saturn_target: {
+    unit: 'MJy/sr',
+    modeLabel: 'Crystalline Ring Ice & Stratospheric Hydrocarbons',
+    baseline: 48.0,
+    features: [
+      { lambdaUm: 2.0, label: 'H₂O Ring Ice', depth: 26, color: '#38bdf8' },
+      { lambdaUm: 3.23, label: 'CH₄ Band', depth: 30, color: '#f59e0b' },
+      { lambdaUm: 7.7, label: 'C₂H₆ / CH₄', depth: -22, color: '#2fdbc4' },
+    ],
+  },
+  orion_m42_target: {
+    unit: 'MJy/sr',
+    modeLabel: 'Orion Bar PDR Ionization & PAH Aromatics',
+    baseline: 28.0,
+    features: [
+      { lambdaUm: 1.87, label: 'Pa-α', depth: -20, color: '#38bdf8' },
+      { lambdaUm: 3.35, label: 'PAH 3.3', depth: -26, color: '#f59e0b' },
+      { lambdaUm: 4.7, label: 'H₂ Shock', depth: -24, color: '#2fdbc4' },
+      { lambdaUm: 11.3, label: 'PAH 11.3', depth: -31, color: '#fb7185' },
+    ],
+  },
+  milkyway_core_target: {
+    unit: 'mJy',
+    modeLabel: 'Galactic Center Dust Extinction & Sgr A* Flare',
+    baseline: 64.0,
+    features: [
+      { lambdaUm: 2.16, label: 'Br-γ Core', depth: -32, color: '#fbbf24' },
+      { lambdaUm: 4.44, label: 'Sgr A* NIR', depth: -44, color: '#2fdbc4' },
+      { lambdaUm: 9.7, label: 'Silicate Dip', depth: 42, color: '#fb7185' },
+    ],
+  },
+};
 
 interface JWSTLiveViewfinderProps {
   initialTargetId?: string;
@@ -270,24 +562,89 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
   const [timePhase, setTimePhase] = useState<number>(0);
   const [timeRate4D, setTimeRate4D] = useState<number>(1.0);
   const [showSpacetimeGrid, setShowSpacetimeGrid] = useState<boolean>(true);
+  const [showSpectralOverlay, setShowSpectralOverlay] = useState<boolean>(true);
   const [showMicroshutters, setShowMicroshutters] = useState<boolean>(false);
   const [showGuider, setShowGuider] = useState<boolean>(true);
   const [showSpikes, setShowSpikes] = useState<boolean>(true);
+  const [opticalViewMode, setOpticalViewMode] = useState<'ORBITAL' | 'HIGH_MAG'>('HIGH_MAG');
+  const [transitionSeq, setTransitionSeq] = useState<number>(0);
+  const [cameraVantage, setCameraVantage] = useState<CameraVantage>('DEFAULT');
+  const [vantageSeq, setVantageSeq] = useState<number>(0);
+  const [panNudge, setPanNudge] = useState<{ dx: number; dy: number; dz: number; seq: number } | undefined>(
+    undefined
+  );
+  const [camPos, setCamPos] = useState<CameraPositionReadout>({ x: 0, y: 0, z: 4.1, dist: 4.1 });
+  const [lodMode, setLodMode] = useState<'AUTO' | LODLevel>('AUTO');
+  const [perfStats, setPerfStats] = useState<ViewportPerfStats>({
+    fps: 60,
+    frameTimeMs: 16.7,
+    p95FrameTimeMs: 16.7,
+    droppedFrames: 0,
+    lodLevel: 'ULTRA',
+    pixelRatio: 1,
+    particleRatio: 1,
+    autoDownsampled: false,
+  });
+  const [spectralPhase, setSpectralPhase] = useState<number>(0);
   const [expSec, setExpSec] = useState<number>(activeTarget.expCurrentSec);
 
-  // Sync active filter & default wavelength when target changes
+  const triggerNudge = (dx: number, dy: number, dz: number) => {
+    setPanNudge((prev) => ({
+      dx,
+      dy,
+      dz,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  };
+
+  const selectVantage = (vantage: CameraVantage) => {
+    setCameraVantage(vantage);
+    setVantageSeq((n) => n + 1);
+  };
+
+  const cycleLodMode = () => {
+    const tiers: Array<'AUTO' | LODLevel> = ['AUTO', 'ULTRA', 'HIGH', 'BALANCED', 'ECO'];
+    setLodMode((curr) => tiers[(tiers.indexOf(curr) + 1) % tiers.length]);
+  };
+
+  // Sync active filter, default wavelength, & re-trigger smooth 3D-to-Target camera transition when target changes
   useEffect(() => {
     setActiveFilter(activeTarget.filters[0]);
     setWavelengthUm(activeTarget.defaultWavelengthUm);
     setExpSec(activeTarget.expCurrentSec);
+    setOpticalViewMode('HIGH_MAG');
+    setCameraVantage('DEFAULT');
+    setTransitionSeq((n) => n + 1);
   }, [activeTarget]);
 
-  // Exposure timer loop
+  // Keyboard WASD / Arrow real-time camera position navigation inside viewfinder
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') triggerNudge(-0.5, 0, 0);
+      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') triggerNudge(0.5, 0, 0);
+      else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') triggerNudge(0, 0.45, 0);
+      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') triggerNudge(0, -0.45, 0);
+      else if (e.key === 'e' || e.key === 'E' || e.key === '=') triggerNudge(0, 0, 0.7);
+      else if (e.key === 'q' || e.key === 'Q' || e.key === '-') triggerNudge(0, 0, -0.7);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Exposure timer & 4D live spectral modulation loop
   useEffect(() => {
     const interval = setInterval(() => {
       setExpSec((prev) => (prev >= activeTarget.expTotalSec ? 0 : prev + 1));
     }, 1000);
-    return () => clearInterval(interval);
+    const specTimer = setInterval(() => {
+      setSpectralPhase((p) => (p + 0.18) % (Math.PI * 20));
+    }, 120);
+    return () => {
+      clearInterval(interval);
+      clearInterval(specTimer);
+    };
   }, [activeTarget]);
 
   const expPct = Math.min(100, (expSec / activeTarget.expTotalSec) * 100);
@@ -313,12 +670,31 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
                 </span>
               </h2>
               <p className="text-[10px] text-muted">
-                Drag to orbit 3D · Scroll to zoom · Scrub 4D spacetime &amp; hyperspectral IR bands
+                Drag to orbit · Right-drag or WASD/Arrows to move camera · Double-click any feature to target
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={cycleLodMode}
+              className={`min-h-8 px-2.5 text-[10px] rounded border font-bold transition-colors flex items-center gap-1.5 ${
+                perfStats.fps >= 55
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                  : perfStats.fps >= 40
+                  ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
+                  : 'border-rose-400/50 bg-rose-500/15 text-rose-300'
+              }`}
+              title={`60 FPS Target Monitor · ${perfStats.frameTimeMs.toFixed(1)}ms avg · p95 ${perfStats.p95FrameTimeMs.toFixed(1)}ms · Click to cycle AUTO / ULTRA / HIGH / BALANCED / ECO`}
+            >
+              <Gauge className="w-3.5 h-3.5" />
+              <span>{perfStats.fps} FPS</span>
+              <span className="text-muted font-normal">
+                ({lodMode === 'AUTO' ? `AUTO${perfStats.autoDownsampled ? ' ↓' : ''} ${perfStats.lodLevel}` : perfStats.lodLevel})
+              </span>
+            </button>
+
             {onLaunch4DFeed && (
               <button
                 type="button"
@@ -399,6 +775,14 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
             showSpikes={showSpikes}
             showMicroshutters={showMicroshutters}
             showGuider={showGuider}
+            lodMode={lodMode}
+            opticalViewMode={opticalViewMode}
+            transitionSeq={transitionSeq}
+            cameraVantage={cameraVantage}
+            vantageSeq={vantageSeq}
+            panNudge={panNudge}
+            onPerformanceUpdate={setPerfStats}
+            onCameraMove={setCamPos}
           />
 
           {/* HUD TOP-LEFT (Solid/High-Contrast — NO backdrop-blur over WebGL) */}
@@ -410,7 +794,9 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
             <div className="text-muted text-[10px]">
               RA: {activeTarget.ra} · DEC: {activeTarget.dec}
             </div>
-            <div className="text-fg text-[10px]">DIST: {activeTarget.distance}</div>
+            <div className="text-fg text-[10px]">
+              DIST: {activeTarget.distance} · CAM [{camPos.x.toFixed(1)}, {camPos.y.toFixed(1)}, {camPos.z.toFixed(1)}] (r={camPos.dist.toFixed(1)})
+            </div>
           </div>
 
           {/* HUD TOP-RIGHT */}
@@ -424,8 +810,147 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
             </div>
           </div>
 
-          {/* HUD BOTTOM-LEFT OVERLAY TOGGLES */}
-          <div className="absolute bottom-3 left-3 flex flex-wrap gap-1.5 text-[10px]">
+          {/* REAL-TIME 4D CELESTIAL SPECTRAL PROJECTION OVERLAY */}
+          {showSpectralOverlay && (() => {
+            const profile =
+              TARGET_SPECTRAL_PROFILES[activeTarget.id] || TARGET_SPECTRAL_PROFILES.k218b_target;
+            const svgW = 260;
+            const svgH = 62;
+            const minUm = 0.6;
+            const maxUm = 28.0;
+            const toX = (um: number) => ((um - minUm) / (maxUm - minUm)) * svgW;
+
+            const evalSpectrum = (um: number) => {
+              let val = profile.baseline;
+              for (const f of profile.features) {
+                const width = Math.max(0.45, f.lambdaUm * 0.14);
+                const g = Math.exp(-Math.pow((um - f.lambdaUm) / width, 2));
+                // 4D temporal scintillation modulation
+                const mod = 1 + 0.08 * Math.sin(spectralPhase + um * 0.9);
+                val -= f.depth * g * mod;
+              }
+              val += profile.baseline * 0.015 * Math.sin(spectralPhase * 1.4 + um * 2.3);
+              return val;
+            };
+
+            const samples: Array<{ x: number; y: number; val: number }> = [];
+            let minVal = Infinity;
+            let maxVal = -Infinity;
+            for (let i = 0; i <= 52; i++) {
+              const um = minUm + (i / 52) * (maxUm - minUm);
+              const val = evalSpectrum(um);
+              if (val < minVal) minVal = val;
+              if (val > maxVal) maxVal = val;
+              samples.push({ x: toX(um), y: 0, val });
+            }
+            const span = Math.max(maxVal - minVal, 1e-3);
+            const pointsStr = samples
+              .map((pt) => {
+                const ny = svgH - 8 - ((pt.val - minVal) / span) * (svgH - 18);
+                return `${pt.x.toFixed(1)},${ny.toFixed(1)}`;
+              })
+              .join(' ');
+
+            const cursorX = toX(wavelengthUm);
+            const activeFlux = evalSpectrum(wavelengthUm);
+            const nearestBand = profile.features.reduce((best, curr) =>
+              Math.abs(curr.lambdaUm - wavelengthUm) < Math.abs(best.lambdaUm - wavelengthUm)
+                ? curr
+                : best
+            );
+
+            return (
+              <div className="pointer-events-none absolute bottom-3 right-3 w-[276px] bg-bg/92 border border-signal/40 rounded p-2 shadow-xl">
+                <div className="flex items-center justify-between text-[9px] mb-1">
+                  <span className="font-bold text-signal uppercase tracking-wider flex items-center gap-1">
+                    <Activity className="w-3 h-3" />
+                    4D Spectral Projection
+                  </span>
+                  <span className="text-flare font-bold">
+                    {activeFlux.toFixed(profile.baseline < 30 ? 2 : 0)} {profile.unit}
+                  </span>
+                </div>
+                <div className="text-[9px] text-muted truncate mb-1">{profile.modeLabel}</div>
+
+                <svg width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} className="w-full overflow-visible">
+                  {/* Molecular / Emission Feature Markers */}
+                  {profile.features.map((f) => {
+                    const fx = toX(f.lambdaUm);
+                    return (
+                      <g key={f.label}>
+                        <line
+                          x1={fx}
+                          y1={6}
+                          x2={fx}
+                          y2={svgH - 4}
+                          stroke={f.color}
+                          strokeWidth="0.9"
+                          strokeDasharray="2 2"
+                          opacity="0.7"
+                        />
+                        <text x={Math.min(svgW - 34, Math.max(2, fx - 12))} y={9} fill={f.color} fontSize="7.5">
+                          {f.label}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {/* Projected Spectrum Curve */}
+                  <polyline fill="none" stroke="#2fdbc4" strokeWidth="1.6" points={pointsStr} />
+
+                  {/* Active Wavelength Cursor */}
+                  <line
+                    x1={cursorX}
+                    y1={0}
+                    x2={cursorX}
+                    y2={svgH}
+                    stroke="#e3a23b"
+                    strokeWidth="1.4"
+                  />
+                  <circle cx={cursorX} cy={svgH / 2} r="2.6" fill="#e3a23b" />
+                </svg>
+
+                <div className="flex items-center justify-between text-[8.5px] text-muted mt-0.5 border-t border-line/60 pt-1">
+                  <span>0.6 µm</span>
+                  <span className="text-fg font-semibold">
+                    Nearest: {nearestBand.label} ({nearestBand.lambdaUm}µm)
+                  </span>
+                  <span>28 µm</span>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* HUD BOTTOM-LEFT OVERLAY & 3D-TO-TARGET TRANSITION TOGGLES */}
+          <div className="absolute bottom-3 left-3 flex flex-wrap gap-1.5 text-[10px] max-w-[calc(100%-300px)]">
+            <button
+              type="button"
+              onClick={() => {
+                setOpticalViewMode((m) => (m === 'HIGH_MAG' ? 'ORBITAL' : 'HIGH_MAG'));
+                setTransitionSeq((n) => n + 1);
+              }}
+              className={`px-2 py-1 rounded border transition-colors flex items-center gap-1 ${
+                opticalViewMode === 'HIGH_MAG'
+                  ? 'border-flare bg-bg/95 text-flare font-bold'
+                  : 'border-signal bg-bg/95 text-signal font-bold'
+              }`}
+              title="Smooth 3D-to-Target camera transition between wide orbital perspective and high-magnification optical lock"
+            >
+              <ZoomIn className="w-3 h-3" />
+              {opticalViewMode === 'HIGH_MAG' ? '3D-to-Target: High-Mag' : '3D-to-Target: Orbital'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSpectralOverlay((p) => !p)}
+              className={`px-2 py-1 rounded border transition-colors flex items-center gap-1 ${
+                showSpectralOverlay
+                  ? 'border-signal bg-bg/95 text-signal font-bold'
+                  : 'border-line bg-bg/90 text-muted'
+              }`}
+            >
+              <Activity className="w-3 h-3" />
+              4D Spectrum
+            </button>
             <button
               type="button"
               onClick={() => setShowSpacetimeGrid((p) => !p)}
@@ -471,6 +996,99 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
               }`}
             >
               Microshutters
+            </button>
+          </div>
+        </div>
+
+        {/* 3.5 REAL-TIME CAMERA POSITION, VANTAGE & TARGETING BAR */}
+        <div className="px-4 py-2 bg-surface border-t border-line flex flex-wrap items-center justify-between gap-2 text-[10px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-muted font-bold uppercase tracking-wider flex items-center gap-1 mr-1">
+              <Crosshair className="w-3 h-3 text-signal" />
+              Vantage:
+            </span>
+            {([
+              { id: 'DEFAULT', label: '3/4 Default' },
+              { id: 'FRONT', label: 'Front' },
+              { id: 'SIDE', label: 'Side' },
+              { id: 'POLAR', label: 'Polar' },
+              { id: 'CLOSE', label: 'Close-Up' },
+            ] as Array<{ id: CameraVantage; label: string }>).map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => selectVantage(v.id)}
+                className={`px-2 py-0.5 rounded border transition-colors ${
+                  cameraVantage === v.id
+                    ? 'border-signal bg-signal/15 text-signal font-bold'
+                    : 'border-line bg-bg text-muted hover:text-fg'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-muted font-bold uppercase tracking-wider">Move Position:</span>
+            <button
+              type="button"
+              onClick={() => triggerNudge(-0.5, 0, 0)}
+              className="p-1 rounded bg-bg hover:bg-raised border border-line text-fg"
+              title="Pan Left (A / ←)"
+            >
+              <ArrowLeft className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerNudge(0, 0.45, 0)}
+              className="p-1 rounded bg-bg hover:bg-raised border border-line text-fg"
+              title="Pan Up (W / ↑)"
+            >
+              <ArrowUp className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerNudge(0, -0.45, 0)}
+              className="p-1 rounded bg-bg hover:bg-raised border border-line text-fg"
+              title="Pan Down (S / ↓)"
+            >
+              <ArrowDown className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerNudge(0.5, 0, 0)}
+              className="p-1 rounded bg-bg hover:bg-raised border border-line text-fg"
+              title="Pan Right (D / →)"
+            >
+              <ArrowRight className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerNudge(0, 0, 0.7)}
+              className="px-1.5 py-0.5 rounded bg-bg hover:bg-raised border border-line text-signal flex items-center gap-0.5 font-bold"
+              title="Dolly Closer (E / +)"
+            >
+              <ZoomIn className="w-3 h-3" />
+              In
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerNudge(0, 0, -0.7)}
+              className="px-1.5 py-0.5 rounded bg-bg hover:bg-raised border border-line text-muted hover:text-fg flex items-center gap-0.5 font-bold"
+              title="Dolly Back (Q / -)"
+            >
+              <ZoomOut className="w-3 h-3" />
+              Out
+            </button>
+            <button
+              type="button"
+              onClick={() => selectVantage('DEFAULT')}
+              className="px-1.5 py-0.5 rounded bg-bg hover:bg-raised border border-line text-flare flex items-center gap-0.5 font-bold"
+              title="Recenter Target"
+            >
+              <RotateCcw className="w-3 h-3" />
+              Reset
             </button>
           </div>
         </div>

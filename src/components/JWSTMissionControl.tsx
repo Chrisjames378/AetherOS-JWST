@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { haptics } from '../utils/haptics';
 import {
   X,
   Radio,
@@ -159,25 +160,36 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
 
   // Live Telemetry Tick
   const [telemetryTick, setTelemetryTick] = useState<number>(0);
+  const slewIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const phaseIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
   useEffect(() => {
     const timer = setInterval(() => {
       setTelemetryTick((t) => t + 1);
     }, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (slewIntervalRef.current) clearInterval(slewIntervalRef.current);
+      if (phaseIntervalRef.current) clearInterval(phaseIntervalRef.current);
+    };
   }, []);
 
   const handleSlew = (target: JWSTTarget) => {
+    haptics.slewStart();
+    if (slewIntervalRef.current) clearInterval(slewIntervalRef.current);
     setActiveTarget(target);
     setIsSlewing(true);
     setSlewProgress(0);
 
     let p = 0;
-    const interval = setInterval(() => {
+    slewIntervalRef.current = setInterval(() => {
       p += 15;
       if (p >= 100) {
-        clearInterval(interval);
+        if (slewIntervalRef.current) clearInterval(slewIntervalRef.current);
+        slewIntervalRef.current = null;
         setSlewProgress(100);
         setIsSlewing(false);
+        haptics.slewComplete();
       } else {
         setSlewProgress(p);
       }
@@ -189,9 +201,11 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
   };
 
   const handleAutoPhase = () => {
+    haptics.slewStart();
+    if (phaseIntervalRef.current) clearInterval(phaseIntervalRef.current);
     setIsAutophasing(true);
     let step = 0;
-    const interval = setInterval(() => {
+    phaseIntervalRef.current = setInterval(() => {
       step++;
       setPhasingOffsets((prev) =>
         prev.map((val) => {
@@ -201,9 +215,11 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
       );
 
       if (step >= 8) {
-        clearInterval(interval);
+        if (phaseIntervalRef.current) clearInterval(phaseIntervalRef.current);
+        phaseIntervalRef.current = null;
         setIsAutophasing(false);
         setPhasingOffsets(Array.from({ length: 18 }, () => 0));
+        haptics.slewComplete();
       }
     }, 250);
   };
@@ -249,7 +265,10 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onFlyToJWST}
+              onClick={() => {
+                haptics.selectTarget();
+                onFlyToJWST();
+              }}
               className="px-2.5 py-1.5 text-xs font-bold rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 transition-colors flex items-center gap-1.5"
               title="Fly 3D Camera to JWST at L2"
             >
@@ -297,7 +316,10 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
         <div className="flex items-center gap-1 px-4 py-1.5 bg-surface border-b border-line overflow-x-auto">
           <button
             type="button"
-            onClick={() => setActiveTab('targets')}
+            onClick={() => {
+              haptics.tap();
+              setActiveTab('targets');
+            }}
             className={`px-3 py-1.5 text-xs font-bold rounded transition-colors flex items-center gap-1.5 ${
               activeTab === 'targets' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50' : 'text-muted hover:text-fg'
             }`}
@@ -307,7 +329,10 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('optics')}
+            onClick={() => {
+              haptics.tap();
+              setActiveTab('optics');
+            }}
             className={`px-3 py-1.5 text-xs font-bold rounded transition-colors flex items-center gap-1.5 ${
               activeTab === 'optics' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50' : 'text-muted hover:text-fg'
             }`}
@@ -317,7 +342,10 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('instruments')}
+            onClick={() => {
+              haptics.tap();
+              setActiveTab('instruments');
+            }}
             className={`px-3 py-1.5 text-xs font-bold rounded transition-colors flex items-center gap-1.5 ${
               activeTab === 'instruments' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50' : 'text-muted hover:text-fg'
             }`}
@@ -327,7 +355,10 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('spectra')}
+            onClick={() => {
+              haptics.tap();
+              setActiveTab('spectra');
+            }}
             className={`px-3 py-1.5 text-xs font-bold rounded transition-colors flex items-center gap-1.5 ${
               activeTab === 'spectra' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50' : 'text-muted hover:text-fg'
             }`}
@@ -337,7 +368,10 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('thermal')}
+            onClick={() => {
+              haptics.tap();
+              setActiveTab('thermal');
+            }}
             className={`px-3 py-1.5 text-xs font-bold rounded transition-colors flex items-center gap-1.5 ${
               activeTab === 'thermal' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/50' : 'text-muted hover:text-fg'
             }`}
@@ -475,7 +509,10 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
                         <button
                           key={hexNum}
                           type="button"
-                          onClick={() => setSelectedHex(hexNum)}
+                          onClick={() => {
+                            haptics.detent();
+                            setSelectedHex(hexNum);
+                          }}
                           className={`w-10 h-10 rounded-lg flex flex-col items-center justify-center font-bold text-xs transition-all relative ${
                             isSelected
                               ? 'ring-2 ring-amber-400 bg-amber-500 text-black shadow-lg scale-105'
@@ -507,7 +544,10 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPhasingOffsets(Array.from({ length: 18 }, () => Math.round((Math.random() - 0.5) * 8)))}
+                    onClick={() => {
+                      haptics.detent();
+                      setPhasingOffsets(Array.from({ length: 18 }, () => Math.round((Math.random() - 0.5) * 8)));
+                    }}
                     className="px-3 py-2 text-xs font-bold rounded bg-surface hover:bg-raised border border-line text-muted hover:text-fg transition-colors"
                   >
                     Perturb
@@ -537,6 +577,7 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
                       step="1"
                       value={phasingOffsets[selectedHex - 1] || 0}
                       onChange={(e) => {
+                        haptics.detent();
                         const val = parseInt(e.target.value, 10);
                         setPhasingOffsets((prev) => {
                           const copy = [...prev];
