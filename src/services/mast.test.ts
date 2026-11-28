@@ -33,6 +33,8 @@ test('resolves a target and returns only JWST observation metadata', async () =>
       proposal_pi: 'Example PI',
       calib_level: 3,
       dataRights: 'PUBLIC',
+      s_ra: 10.6847,
+      s_dec: 41.269,
       secret_field: 'must not be returned',
     }] });
   };
@@ -42,6 +44,8 @@ test('resolves a target and returns only JWST observation metadata', async () =>
   assert.equal(result.canonicalName, 'MESSIER 031');
   assert.equal(result.count, 1);
   assert.equal(result.observations[0].obs_id, 'jw01234-o001_t001_nircam_clear-f090w');
+  assert.equal(result.observations[0].s_ra, 10.6847);
+  assert.equal(result.observations[0].s_dec, 41.269);
   assert.equal('secret_field' in result.observations[0], false);
   assert.equal(result.source, 'MAST / Space Telescope Science Institute');
 });
