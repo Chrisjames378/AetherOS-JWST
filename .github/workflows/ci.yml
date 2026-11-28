@@ -50,6 +50,8 @@ jobs:
           fi
       - name: Type-check
         run: bun run lint
+      - name: Verify Astronomy Engine CommonJS runtime entry
+        run: node -e "const astronomy = require('astronomy-engine'); if (typeof astronomy.SearchGlobalSolarEclipse !== 'function' || typeof astronomy.NextLunarEclipse !== 'function') process.exit(1); console.log('Astronomy Engine CommonJS export loaded.');"
       - name: Run automated tests
         run: bun run test
       - name: Set up Java 21 for Firestore Emulator
