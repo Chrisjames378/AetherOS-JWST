@@ -244,15 +244,15 @@ export async function getPublicFitsHeaderPreview(
   if (!/^\d{1,2}$/.test(rawIndex)) throw new MastSearchError('A valid product index is required.', 400);
   const product = products.products[Number(rawIndex)];
   if (!product) throw new MastSearchError('The requested public product was not found.', 404);
-  if (!/\\.fits$/i.test(product.productFilename)) {
   if (!/\.fits$/i.test(product.productFilename)) {
+    throw new MastSearchError('Header preview currently supports uncompressed .fits products only. Download compressed products from MAST.', 415);
   }
   const downloadUrl = new URL('https://mast.stsci.edu/api/v0.1/Download/file');
   downloadUrl.searchParams.set('uri', product.dataURI);
   let response: Response;
   try {
     response = await fetcher(downloadUrl, {
-      headers: { Range: `bytes=0-${FITS_HEADER_PREVIEW_LIMIT_BYTES - 1}`, Accept: 'application/fits, application/octet-stream' },
+      headers: { Range: \`bytes=0-\${FITS_HEADER_PREVIEW_LIMIT_BYTES - 1}\`, Accept: 'application/fits, application/octet-stream' },
       signal: AbortSignal.timeout(15000),
     });
   } catch {
@@ -262,8 +262,8 @@ export async function getPublicFitsHeaderPreview(
     throw new MastSearchError('MAST did not honour the bounded range request; the full FITS file was not downloaded.', 502);
   }
   const contentRange = response.headers.get('content-range') || '';
-  if (!/^bytes 0-\\d+\\/\\d+$/i.test(contentRange)) {
   if (!/^bytes 0-\d+\/\d+$/i.test(contentRange)) {
+    throw new MastSearchError('MAST returned an invalid FITS byte range.', 502);
   }
   const buffer = await response.arrayBuffer();
   if (buffer.byteLength === 0 || buffer.byteLength > FITS_HEADER_PREVIEW_LIMIT_BYTES) {
