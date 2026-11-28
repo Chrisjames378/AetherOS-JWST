@@ -226,6 +226,7 @@ export async function getPublicJwstProducts(
 
 import { parseFitsHeader, FITS_HEADER_PREVIEW_LIMIT_BYTES } from './fits.js';
 import { readResponseBytesBounded } from './bounded-response.js';
+import { parseFitsHduHeader, createFitsImagePreview, FITS_HDU_HEADER_LIMIT_BYTES, FITS_IMAGE_DATA_LIMIT_BYTES } from './fits-image.js';
 
 export interface PublicFitsHeaderResult {
   source: 'MAST / Space Telescope Science Institute';
@@ -300,4 +301,139 @@ export async function getPublicFitsHeaderPreview(
   } catch {
     throw new MastSearchError('The selected MAST product did not contain a readable FITS header.', 422);
   }
+}
+
+export interface PublicFitsImagePreviewResult {
+  source: 'MAST / Space Telescope Science Institute';
+  obsid: number;
+  productFilename: string;
+  dataRights: 'PUBLIC';
+  displayNotice: string;
+  image: ReturnType<typeof createFitsImagePreview>;
+}
+
+/** Fetch a public FITS image extension using bounded HTTP byte ranges only. */
+export async function getPublicFitsImagePreview(
+  obsidInput: unknown,
+  productIndexInput: unknown,
+  fetcher: typeof fetch = fetch
+): Promise<PublicFitsImagePreviewResult> {
+  const products = await getPublicJwstProducts(obsidInput, fetcher);
+  const rawIndex = typeof productIndexInput === 'string' ? productIndexInput.trim() : String(productIndexInput ?? '');
+  if (!/^\\d{1,2}$/.test(rawIndex)) throw new MastSearchError('A valid product index is required.', 400);
+  const product = products.products[Number(rawIndex)];
+  if (!product) throw new MastSearchError('The requested public product was not found.', 404);
+  if (!/\\.fits$/i.test(product.productFilename)) {
+    throw new MastSearchError('Pixel preview currently supports uncompressed .fits products only.', 415);
+  }
+
+  const downloadUrl = new URL('https://mast.stsci.edu/api/v0.1/Download/file');
+  downloadUrl.searchParams.set('uri', product.dataURI);
+
+  const readRange = async (start: number, maxBytes: number) => {
+    if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+      throw new MastSearchError('The requested FITS byte range is invalid.', 400);
+    }
+    const end = start + maxBytes - 1;
+    if (!Number.isSafeInteger(end)) throw new MastSearchError('The requested FITS byte range is too large.', 400);
+    let response: Response;
+    try {
+      response = await fetcher(downloadUrl, {
+        headers: { Range: `bytes=${start}-${end}`, Accept: 'application/fits, application/octet-stream' },
+        signal: AbortSignal.timeout(20000),
+      });
+    } catch {
+      throw new MastSearchError('The MAST FITS range request is temporarily unavailable.', 502);
+    }
+    if (response.status !== 206) {
+      throw new MastSearchError('MAST did not honour the bounded FITS byte-range request.', 502);
+    }
+    const match = /^bytes (\\d+)-(\\d+)\\/(\\d+)$/i.exec(response.headers.get('content-range') || '');
+    if (!match) throw new MastSearchError('MAST returned an invalid FITS byte range.', 502);
+    const rangeStart = Number(match[1]);
+    const rangeEnd = Number(match[2]);
+    const totalBytes = Number(match[3]);
+    if (rangeStart !== start || rangeEnd < rangeStart || rangeEnd > end ||
+        !Number.isSafeInteger(totalBytes) || totalBytes <= rangeEnd) {
+      throw new MastSearchError('MAST returned a FITS byte range outside the requested bounds.', 502);
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = await readResponseBytesBounded(response, maxBytes);
+    } catch {
+      throw new MastSearchError('MAST returned an oversized FITS range response.', 502);
+    }
+    if (bytes.byteLength !== rangeEnd - rangeStart + 1) {
+      throw new MastSearchError('MAST returned an incomplete FITS range response.', 502);
+    }
+    return { bytes, totalBytes };
+  };
+
+  type Candidate = { header: ReturnType<typeof parseFitsHduHeader>; dataOffset: number };
+  let fallback: Candidate | null = null;
+  let selected: Candidate | null = null;
+  let offset = 0;
+  let fileSize = 0;
+
+  for (let hduIndex = 0; hduIndex < 32; hduIndex += 1) {
+    const range = await readRange(offset, FITS_HDU_HEADER_LIMIT_BYTES);
+    fileSize = range.totalBytes;
+    let header: ReturnType<typeof parseFitsHduHeader>;
+    try {
+      header = parseFitsHduHeader(range.bytes);
+    } catch {
+      throw new MastSearchError('The FITS product contains an unreadable or oversized HDU header.', 422);
+    }
+    if (offset === 0 && header.values.SIMPLE !== true) {
+      throw new MastSearchError('The selected product does not begin with a standard FITS primary HDU.', 422);
+    }
+
+    const extensionType = String(header.values.XTENSION || '').trim().toUpperCase();
+    const isImageHdu = header.naxis === 2 && header.width !== null && header.height !== null &&
+      header.width > 0 && header.height > 0 && (!extensionType || extensionType === 'IMAGE');
+    const candidate = isImageHdu ? { header, dataOffset: offset + header.headerBytes } : null;
+    if (candidate && !fallback) fallback = candidate;
+    if (candidate && header.extensionName === 'SCI') {
+      selected = candidate;
+      break;
+    }
+
+    const paddedDataBytes = Math.ceil(header.dataBytes / 2880) * 2880;
+    const nextOffset = offset + header.headerBytes + paddedDataBytes;
+    if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset || nextOffset >= fileSize) break;
+    offset = nextOffset;
+  }
+
+  selected ||= fallback;
+  if (!selected) throw new MastSearchError('No supported two-dimensional image HDU was found in this FITS product.', 415);
+  const { header, dataOffset } = selected;
+  if (![8, 16, 32, -32, -64].includes(header.bitpix)) {
+    throw new MastSearchError('The selected image uses a BITPIX format that is not supported for preview.', 415);
+  }
+  if (header.dataBytes < 1 || header.dataBytes > FITS_IMAGE_DATA_LIMIT_BYTES) {
+    throw new MastSearchError('The selected image data exceeds the 32 MiB preview limit.', 413);
+  }
+  if (dataOffset + header.dataBytes > fileSize) {
+    throw new MastSearchError('The selected image data extends beyond the MAST product size.', 422);
+  }
+
+  const pixelRange = await readRange(dataOffset, header.dataBytes);
+  if (pixelRange.bytes.byteLength !== header.dataBytes) {
+    throw new MastSearchError('MAST returned incomplete image pixel data.', 502);
+  }
+  let image: ReturnType<typeof createFitsImagePreview>;
+  try {
+    image = createFitsImagePreview(pixelRange.bytes, header);
+  } catch {
+    throw new MastSearchError('The selected FITS image data could not be decoded safely.', 422);
+  }
+
+  return {
+    source: 'MAST / Space Telescope Science Institute',
+    obsid: products.obsid,
+    productFilename: product.productFilename,
+    dataRights: 'PUBLIC',
+    displayNotice: 'Bounded grayscale FITS preview with linear min/max stretch. This is a visual preview, not calibrated scientific analysis.',
+    image,
+  };
 }
