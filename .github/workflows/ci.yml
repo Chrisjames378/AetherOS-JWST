@@ -38,6 +38,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if ! git diff --quiet -- bun.lock; then
+            cp bun.lock /tmp/aetheros-bun.lock
+            git fetch origin "${BRANCH}"
+            git checkout -B "${BRANCH}" "FETCH_HEAD"
+            cp /tmp/aetheros-bun.lock bun.lock
             git add bun.lock
             git commit -m "chore: refresh lockfile for patched dependencies"
             git push origin "HEAD:${BRANCH}"
@@ -77,7 +81,7 @@ jobs:
         run: bun install
       - name: Scan dependencies and repository configuration
         run: |
-          docker run --rm -v "${{ github.workspace }}:/repo" aquasec/trivy:0.69.3 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs /repo/public --exit-code 1 /repo
+          docker run --rm -v "${{ github.workspace }}:/repo" aquasec/trivy:0.76.2 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs /repo/public --exit-code 1 /repo
       - name: Scan working tree for committed secrets
         run: |
-          docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.24.3 detect --source=/repo --no-git --redact --exit-code 1
+          docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.24.3 detect --source=/repo --no-git --redact --verbose --report-format json --report-path=/tmp/gitleaks-report.json --exit-code 1 || { cat /tmp/gitleaks-report.json 2>/dev/null || true; exit 1; }
