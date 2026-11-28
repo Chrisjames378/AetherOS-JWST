@@ -7,6 +7,7 @@ import { requireAuth } from './src/middleware/auth.js';
 import type { AuthRequest } from './src/middleware/auth.js';
 import { getOrCreateUser, getUserObservations, addObservation } from './src/db/users.js';
 import { navigatorRateLimit, voiceRateLimit, validateAiRequest } from './src/middleware/ai-protection.js';
+import { navigatorAiBudget, voiceAiBudget, getAiBudgetStatus } from './src/middleware/ai-budget.js';
 import { apiErrorHandler } from './src/middleware/api-error.js';
 import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview } from './src/services/mast.js';
 
@@ -31,6 +32,8 @@ app.get('/api/health', (_req, res) => {
     integrations: {
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       postgresConfigured: Boolean(process.env.DATABASE_URL || process.env.SQL_HOST),
+      aiBudgetScope: 'process-local',
+      aiBudget: getAiBudgetStatus(),
     },
   });
 });
@@ -238,7 +241,7 @@ app.post('/api/observations', requireAuth, async (req: AuthRequest, res) => {
 });
 
 // 3. Real-Time Gemini Space Navigator & Live Telemetry Guide
-app.post('/api/gemini/navigator', navigatorRateLimit, validateAiRequest, async (req, res) => {
+app.post('/api/gemini/navigator', navigatorRateLimit, navigatorAiBudget.middleware, validateAiRequest, async (req, res) => {
   try {
     const { prompt, conversationHistory, appContext } = req.body;
 
@@ -276,6 +279,7 @@ app.post('/api/gemini/navigator', navigatorRateLimit, validateAiRequest, async (
         tools,
         toolConfig: { includeServerSideToolInvocations: true },
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        maxOutputTokens: 768,
       },
     });
 
@@ -347,7 +351,7 @@ app.post('/api/gemini/navigator', navigatorRateLimit, validateAiRequest, async (
 });
 
 // 4. Gemini Voice Assistant Endpoint (upgraded to gemini-4-hydrogen)
-app.post('/api/gemini/voice-assistant', voiceRateLimit, validateAiRequest, async (req, res) => {
+app.post('/api/gemini/voice-assistant', voiceRateLimit, voiceAiBudget.middleware, validateAiRequest, async (req, res) => {
   try {
     const { prompt, conversationHistory, systemPrompt } = req.body;
 
@@ -370,6 +374,7 @@ app.post('/api/gemini/voice-assistant', voiceRateLimit, validateAiRequest, async
       config: {
         systemInstruction: systemPrompt || defaultSystem,
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        maxOutputTokens: 256,
       },
     });
 
