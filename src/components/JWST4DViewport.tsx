@@ -725,7 +725,13 @@ export const JWST4DViewport: React.FC<JWST4DViewportProps> = ({
     });
     const isSoftwareGl = detectSoftwareWebGL(renderer);
     const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(nativeDpr, 2));
+    const deviceMemoryGb = Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory || 4);
+    const lowPowerDevice =
+      (navigator.hardwareConcurrency || 4) <= 4 ||
+      deviceMemoryGb <= 4 ||
+      (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+    const pixelRatioCap = lowPowerDevice ? 1.25 : 2;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(nativeDpr, pixelRatioCap));
     renderer.setSize(vpWidth, vpHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -2071,17 +2077,19 @@ export const JWST4DViewport: React.FC<JWST4DViewportProps> = ({
 
     // Performance Monitor & Automatic LOD Downsampling Controller (60 FPS target)
     const LOD_TIERS: LODLevel[] = ['ULTRA', 'HIGH', 'BALANCED', 'ECO'];
-    let activeLod: LODLevel = isSoftwareGl ? 'HIGH' : 'ULTRA';
+    const baselineLod: LODLevel = isSoftwareGl ? 'HIGH' : lowPowerDevice ? 'BALANCED' : 'ULTRA';
+    const minLodIndex = LOD_TIERS.indexOf(baselineLod);
+    let activeLod: LODLevel = baselineLod;
     let appliedLod: LODLevel | null = null;
     let consecutiveDropWindows = 0;
     let consecutiveRecoveryWindows = 0;
 
     const getLodConfig = (lod: LODLevel) => {
       if (lod === 'ULTRA') {
-        return { pixelRatio: isSoftwareGl ? 1.0 : Math.min(nativeDpr, 2), particleRatio: 1.0 };
+        return { pixelRatio: isSoftwareGl ? 1.0 : Math.min(nativeDpr, pixelRatioCap), particleRatio: 1.0 };
       }
       if (lod === 'HIGH') {
-        return { pixelRatio: isSoftwareGl ? 1.0 : Math.min(nativeDpr, 1.35), particleRatio: 0.72 };
+        return { pixelRatio: isSoftwareGl ? 1.0 : Math.min(nativeDpr, lowPowerDevice ? 1.0 : 1.35), particleRatio: 0.72 };
       }
       if (lod === 'BALANCED') {
         return { pixelRatio: 1.0, particleRatio: 0.45 };
@@ -2260,7 +2268,7 @@ export const JWST4DViewport: React.FC<JWST4DViewportProps> = ({
             consecutiveRecoveryWindows++;
             consecutiveDropWindows = 0;
             if (consecutiveRecoveryWindows >= 6) {
-              const minIdx = isSoftwareGl ? 1 : 0;
+              const minIdx = minLodIndex;
               const idx = LOD_TIERS.indexOf(activeLod);
               if (idx > minIdx) {
                 activeLod = LOD_TIERS[idx - 1];
@@ -2285,7 +2293,7 @@ export const JWST4DViewport: React.FC<JWST4DViewportProps> = ({
             lodLevel: effectiveLod,
             pixelRatio: Number(cfg.pixelRatio.toFixed(2)),
             particleRatio: cfg.particleRatio,
-            autoDownsampled: s.lodMode === 'AUTO' && effectiveLod !== (isSoftwareGl ? 'HIGH' : 'ULTRA'),
+            autoDownsampled: s.lodMode === 'AUTO' && effectiveLod !== baselineLod,
           });
         }
 
