@@ -43,6 +43,7 @@ function createRateLimiter(maxRequests: number, windowMs: number) {
 }
 
 export const navigatorRateLimit = createRateLimiter(20, 60_000);
+export const publicArchiveRateLimit = createRateLimiter(30, 60_000);
 export const voiceRateLimit = createRateLimiter(30, 60_000);
 
 export function validateAiRequest(req: Request, res: Response, next: NextFunction) {
