@@ -973,6 +973,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           )}
 
           {mastProductsError && <p role="alert" className="text-xs text-danger">{mastProductsError}</p>}
+          {fitsHeaderError && <p role="alert" className="text-xs text-danger">{fitsHeaderError}</p>}
 
           {mastSearchResults && (
             <div className="space-y-3" aria-live="polite">
@@ -1043,7 +1044,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           <p className="text-xs font-semibold text-fg">{mastProducts[String(observation.obsid)].count} public product(s)</p>
                           {mastProducts[String(observation.obsid)].products.length === 0 ? (
                             <p className="text-xs text-muted">MAST returned no product rows explicitly marked PUBLIC for this observation.</p>
-                          ) : mastProducts[String(observation.obsid)].products.map((product) => (
+                          ) : mastProducts[String(observation.obsid)].products.map((product, productIndex) => (
                             <div key={product.dataURI} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
                               <div className="min-w-0">
                                 <p className="break-all font-mono text-fg">{product.productFilename}</p>
@@ -1053,7 +1054,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                                   {product.size !== null ? ' · ' + (product.size / 1048576).toFixed(2) + ' MB' : ''}
                                 </p>
                               </div>
-                              <a href={'https://mast.stsci.edu/api/v0.1/Download/file?uri=' + encodeURIComponent(product.dataURI)} target="_blank" rel="noopener noreferrer" className="shrink-0 font-semibold text-signal hover:underline">Download from MAST ↗</a>
+                              <div className="flex shrink-0 flex-wrap items-center gap-3">
+                                {product.productFilename.toLowerCase().endsWith('.fits') && (
+                                  <button type="button" onClick={() => loadFitsHeader(observation.obsid, productIndex)} disabled={fitsHeaderLoading === String(observation.obsid) + ':' + productIndex} className="font-semibold text-signal hover:underline disabled:opacity-50">
+                                    {fitsHeaderLoading === String(observation.obsid) + ':' + productIndex ? 'Reading header…' : 'Preview FITS header'}
+                                  </button>
+                                )}
+                                <a href={'https://mast.stsci.edu/api/v0.1/Download/file?uri=' + encodeURIComponent(product.dataURI)} target="_blank" rel="noopener noreferrer" className="font-semibold text-signal hover:underline">Download ↗</a>
+                              </div>
+                              {fitsHeaderPreviews[String(observation.obsid) + ':' + productIndex] && (
+                                <div className="mt-2 w-full rounded-md border border-line bg-bg/60 p-3">
+                                  <p className="mb-2 text-[11px] font-semibold text-fg">FITS header metadata · {fitsHeaderPreviews[String(observation.obsid) + ':' + productIndex].productFilename}</p>
+                                  <dl className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
+                                    {Object.entries(fitsHeaderPreviews[String(observation.obsid) + ':' + productIndex].preview.metadata).map(([key, value]) => (
+                                      <div key={key} className="min-w-0">
+                                        <dt className="text-[10px] text-muted">{key}</dt>
+                                        <dd className="break-words text-[11px] font-mono text-fg">{String(value)}</dd>
+                                      </div>
+                                    ))}
+                                  </dl>
+                                  <p className="mt-2 text-[10px] text-muted">Bounded header-only read ({fitsHeaderPreviews[String(observation.obsid) + ':' + productIndex].preview.bytesRead.toLocaleString()} bytes). Image pixels are not loaded or processed. Confirm calibration and WCS before scientific interpretation.</p>
+                                </div>
+                              )}
                             </div>
                           ))}
                           <p className="text-[10px] text-muted">Only products explicitly labelled PUBLIC are shown. Files are served directly by STScI MAST; AetherOS does not proxy or store them.</p>
