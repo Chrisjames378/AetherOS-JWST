@@ -11,22 +11,25 @@ This tracker separates code implementation from deployment and live acceptance. 
 - MAST product listing filters to records explicitly marked `PUBLIC`.
 - Direct downloads remain hosted by STScI.
 - Uncompressed FITS files can request a maximum 64 KiB byte-range header preview.
-- The endpoint refuses full-file responses, filters displayed metadata keys, and does not load image pixels.
+- Added a real public FITS pixel-preview API for supported 2D primary/IMAGE HDUs, preferring SCI extensions. It uses HTTP Range only, caps pixel data at 32 MiB, downsamples to at most 512 × 512, applies BSCALE/BZERO, and retains available WCS fields.
+- The landing page now renders the returned grayscale pixels on an accessible canvas and clearly labels the linear min/max preview as not calibrated scientific analysis.
+- The endpoint refuses full-file responses, validates byte ranges, and never stores the FITS product.
 
 **Still required**
-- Actual image-pixel rendering from suitable JWST FITS image extensions.
-- FITS checksum verification, robust multi-HDU handling, and full WCS validation.
-- Live verification that STScI honours the requested byte range for representative public products.
+- Live verification against representative public MAST products and STScI Range behaviour.
+- FITS checksum verification, broader multi-HDU edge-case coverage, and full WCS validation.
+- Calibrated scientific display stretches and spectral-product visualisation remain separate future work.
 
 ## 2. Genuine scientific visualization and provenance
 
 **Implemented**
 - Public MAST observation coordinates are retained and visualized in a tangent-plane sky-field plot.
+- Real 2D FITS image pixels can now be previewed from public archive products using a bounded grayscale display path.
 - Target centre, search radius, archive source, and limitations are labelled.
 - Synthetic FITS exports and simulated telemetry are explicitly distinguished from observational data.
 
 **Still required**
-- Calibrated pixel and spectral visualizations from real public JWST products.
+- Science-grade calibrated pixel and spectral visualizations from real public JWST products.
 - Unit, uncertainty, coordinate-frame, time-standard, and calibration-version validation for each supported product type.
 - Scientific review before claiming research-grade analysis.
 
@@ -110,7 +113,7 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 
 ### Verification status
 - The existing application-code CI run passed before the CI workflow expansion.
-- Latest complete GitHub Actions run [46178405283](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46178405283) passed TypeScript, automated tests, Firestore Emulator rules tests, production build/startup smoke tests, Trivy, and Gitleaks.
+- Latest complete GitHub Actions run [46178797127](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46178797127) passed TypeScript, 2D FITS preview tests, automated tests, Firestore Emulator rules tests, production build/startup smoke tests, Trivy, and Gitleaks.
 - Trivy reported zero HIGH/CRITICAL dependency findings after the patched transitive dependencies were resolved.
 - Gitleaks passed with a narrow exception for the single public Firebase Web API key line in `firebase-applet-config.json`; see `docs/SECURITY_CONFIGURATION.md`.
 - No production deployment, database migration, Firebase rules deployment, or PR merge has been performed.
@@ -118,7 +121,7 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 ### Next engineering gates
 1. Confirm the expanded CI workflow passes, including production startup and security scanning.
 2. Review dependency findings and add an explicit lockfile-based dependency update policy.
-3. Add a bounded, validated FITS image-data extraction path and scientific metadata/WCS validation before building an image renderer. Do not treat the current FITS header preview as pixel rendering.
+3. Live-test the new bounded FITS pixel-preview endpoint against public MAST products, then complete checksum and full WCS validation.
 4. Complete disposable PostgreSQL two-user integration tests; Firebase Emulator rules tests now pass in CI.
 5. Verify the preview deployment and mobile behaviour after the Vercel deployment limit clears.
 
