@@ -53,7 +53,7 @@ test('decodes big-endian FITS pixels and applies BSCALE/BZERO', () => {
 });
 
 test('rejects incomplete, non-2D, and unsupported image data', () => {
-  assert.throws(() => parseFitsHduHeader(new Uint8Array(80)), /END card/);
+  assert.throws(() => parseFitsHduHeader(new Uint8Array(80)), /incomplete within/);
   const cube = parseFitsHduHeader(makeHeader([
     'BITPIX  =                  -32',
     'NAXIS   =                    3',
