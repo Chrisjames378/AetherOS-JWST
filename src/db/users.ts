@@ -34,13 +34,17 @@ export async function getOrCreateUser(
   }
 }
 
+export function buildUserObservationsQuery(userId: number) {
+  return db
+    .select()
+    .from(observations)
+    .where(eq(observations.userId, userId))
+    .orderBy(desc(observations.createdAt));
+}
+
 export async function getUserObservations(userId: number) {
   try {
-    return await db
-      .select()
-      .from(observations)
-      .where(eq(observations.userId, userId))
-      .orderBy(desc(observations.createdAt));
+    return await buildUserObservationsQuery(userId);
   } catch (error) {
     console.error('Database query failed in getUserObservations:', error);
     throw new Error('Database query failed. Please try again later.', { cause: error });
