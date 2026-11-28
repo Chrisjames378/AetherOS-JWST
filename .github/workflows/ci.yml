@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   validate:
-    name: TypeScript and production build
+    name: TypeScript, tests, build and runtime smoke test
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -33,7 +33,43 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Type-check
         run: bun run lint
-      - name: Run middleware tests
+      - name: Run automated tests
         run: bun run test
       - name: Build production assets
         run: bun run build
+      - name: Smoke-test production server and health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          PORT=4173 bun run start > /tmp/aetheros-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/api/health > /tmp/aetheros-health.json; then
+              break
+            fi
+            sleep 1
+          done
+          node -e "const h=require('/tmp/aetheros-health.json'); if(h.status!=='ok'||h.service!=='aetheros-jwst-api') process.exit(1); console.log('Health endpoint verified:', h.service, h.version)"
+          curl --fail --silent http://127.0.0.1:4173/ | grep -qi '<html'
+          echo "Production homepage and API health smoke tests passed."
+
+  security:
+    name: Dependency and secret scanning
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Scan dependencies and repository configuration
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          skip-dirs: public
+          exit-code: '1'
+      - name: Scan working tree for committed secrets
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.24.3 detect --source=/repo --no-git --redact --exit-code 1
