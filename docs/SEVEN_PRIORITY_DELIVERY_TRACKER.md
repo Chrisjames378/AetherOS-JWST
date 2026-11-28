@@ -119,3 +119,11 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 3. Add a bounded, validated FITS image-data extraction path and scientific metadata/WCS validation before building an image renderer. Do not treat the current FITS header preview as pixel rendering.
 4. Complete Firebase Emulator and disposable PostgreSQL two-user isolation tests.
 5. Verify the preview deployment and mobile behaviour after the Vercel deployment limit clears.
+
+
+### Dependency vulnerability remediation update
+
+- The first Trivy scan identified three HIGH-severity transitive dependency findings: @grpc/grpc-js (CVE-2026-101916), body-parser (CVE-2026-111181), and source-map-js (CVE-2026-93749).
+- Added package-manager overrides targeting patched releases and refreshed the Bun lockfile in CI. A subsequent Trivy scan reported zero vulnerabilities for the resolved lockfile.
+- The secret scan detected one finding but did not yet provide a reviewable location in the first run. The workflow now emits a redacted JSON report and verbose finding metadata so the item can be classified and remediated; no allowlist has been added.
+- Production server startup, homepage response, and /api/health smoke checks passed in the completed runtime job before the lockfile automation was added. The latest full workflow still needs a clean end-to-end run.
