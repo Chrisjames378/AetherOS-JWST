@@ -50,7 +50,8 @@ The existing work is a strong demonstration foundation. It must not, however, be
 - [x] Add basic AI request validation, payload limits, and best-effort per-instance rate limits.
 - [x] Prevent Firestore mission-log updates from changing the owning user ID.
 - [x] Support `DATABASE_URL` for managed PostgreSQL deployments.
-- [ ] Add AI endpoint authentication or an explicit anonymous quota policy, shared/edge rate limits, provider spending controls, and monitoring.
+- [x] Add process-local UTC-day request allowances for anonymous Gemini navigator/voice calls and per-response output-token caps; expose non-secret budget status through `/api/health`.
+- [ ] Add authenticated usage policy or a shared quota store, provider-side spending caps, and durable monitoring before multi-instance public launch.
 - [ ] Verify Firebase rules and PostgreSQL access with two-user isolation tests.
 - [ ] Complete secret scanning and production logging review.
 
@@ -124,3 +125,8 @@ The working branch now exposes `GET /api/observations/:obsid/products`, backed b
 
 
 **Latest verification:** GitHub Actions run [46172266113](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46172266113) completed successfully on the working branch. TypeScript, automated tests, and Vite production asset build passed. The Vercel deployment status check remains blocked by the account's build/deployment rate limit; this is not a failed application build. The `main` branch remains unchanged, and the working branch is seven commits ahead of `main` with no commits behind it.
+
+
+### Gemini usage guardrails update
+
+The working branch now enforces configurable per-instance UTC-day request allowances for the navigator and voice endpoints (defaults: 120 requests each), retains the per-IP minute rate limits, and caps generated output at 768 tokens for navigator responses and 256 tokens for voice responses. `/api/health` exposes only process-local counts/limits. These are protective guardrails, not a provider billing cap: serverless instances can reset or multiply the counters. A shared quota store and provider-side budget/alerts are still required for enforceable global spend control.
