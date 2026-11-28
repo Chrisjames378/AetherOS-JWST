@@ -3,12 +3,9 @@ title = "AetherOS-JWST secret scanning"
 [extend]
 useDefault = true
 
-[[rules]]
-id = "generic-api-key"
-
-  [[rules.allowlists]]
-  description = "The Firebase Web API key in the named browser config is public client configuration, not an authentication credential. Keep it API-restricted and enforce Firebase App Check."
-  condition = "AND"
-  regexTarget = "secret"
-  paths = ['''firebase-applet-config\.json$''']
-  regexes = ['''AIza[0-9A-Za-z_-]{35}''']
+[allowlist]
+description = "Only the Firebase Web API key line in the browser client config is public client configuration. This does not exempt other files or other lines; keep the key API-restricted and enforce Firebase App Check."
+condition = "AND"
+regexTarget = "line"
+paths = ['''firebase-applet-config\.json$''']
+regexes = ['''^\s*"apiKey"\s*:\s*"AIza[0-9A-Za-z_-]{30,}"\s*,?\s*$''']
