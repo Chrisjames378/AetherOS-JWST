@@ -211,6 +211,17 @@ interface MastObservationSummary {
   calib_level: number | null;
   dataRights: string | null;
 }
+interface FitsHeaderPayload {
+  source: string;
+  obsid: number;
+  productFilename: string;
+  productType: string | null;
+  productSubGroupDescription: string | null;
+  calib_level: number | null;
+  dataRights: 'PUBLIC';
+  preview: { cards: Array<{ key: string; value: string | number | boolean }>; metadata: Record<string, string | number | boolean>; bytesRead: number; truncated: boolean };
+}
+
 interface MastProductsPayload {
   source: string;
   queriedAt: string;
@@ -248,6 +259,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [mastProducts, setMastProducts] = useState<Record<string, MastProductsPayload>>({});
   const [mastProductsLoading, setMastProductsLoading] = useState<string | null>(null);
   const [mastProductsError, setMastProductsError] = useState<string | null>(null);
+  const [fitsHeaderPreviews, setFitsHeaderPreviews] = useState<Record<string, FitsHeaderPayload>>({});
+  const [fitsHeaderLoading, setFitsHeaderLoading] = useState<string | null>(null);
+  const [fitsHeaderError, setFitsHeaderError] = useState<string | null>(null);
+
 
   const visibleSites =
     siteFilter === 'all'
