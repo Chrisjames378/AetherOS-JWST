@@ -210,6 +210,8 @@ interface MastObservationSummary {
   proposal_pi: string | null;
   calib_level: number | null;
   dataRights: string | null;
+  s_ra: number | null;
+  s_dec: number | null;
 }
 interface FitsHeaderPayload {
   source: string;
@@ -239,6 +241,21 @@ interface MastSearchPayload {
   radiusArcsec: number;
   count: number;
   observations: MastObservationSummary[];
+}
+
+
+function projectMastObservation(
+  raDeg: number,
+  decDeg: number,
+  centerRaDeg: number,
+  centerDecDeg: number,
+  radiusArcsec: number
+) {
+  const deltaRa = ((raDeg - centerRaDeg + 540) % 360) - 180;
+  const radiusDeg = radiusArcsec / 3600;
+  const x = 50 + (deltaRa * Math.cos(centerDecDeg * Math.PI / 180) / radiusDeg) * 45;
+  const y = 50 - ((decDeg - centerDecDeg) / radiusDeg) * 45;
+  return { x, y };
 }
 
 const PUBLIC_CONTACT_EMAIL = (import.meta.env.VITE_PUBLIC_CONTACT_EMAIL as string | undefined)?.trim();
