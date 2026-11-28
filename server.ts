@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { FunctionDeclaration, GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import * as Astronomy from 'astronomy-engine';
+import { createRequire } from 'node:module';
 import { requireAuth } from './src/middleware/auth.js';
 import type { AuthRequest } from './src/middleware/auth.js';
 import { getOrCreateUser, getUserObservations, addObservation } from './src/db/users.js';
@@ -10,6 +10,11 @@ import { navigatorRateLimit, voiceRateLimit, publicArchiveRateLimit, validateAiR
 import { navigatorAiBudget, voiceAiBudget, getAiBudgetStatus } from './src/middleware/ai-budget.js';
 import { apiErrorHandler } from './src/middleware/api-error.js';
 import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview, getPublicFitsImagePreview } from './src/services/mast.js';
+
+const require = createRequire(import.meta.url);
+// Force the package's CommonJS export so Vercel's Express function bundle does
+// not try to load the ESM-only subpath through its CommonJS runtime wrapper.
+const Astronomy = require('astronomy-engine') as typeof import('astronomy-engine');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
