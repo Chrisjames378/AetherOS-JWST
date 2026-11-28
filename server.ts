@@ -6,7 +6,7 @@ import * as Astronomy from 'astronomy-engine';
 import { requireAuth } from './src/middleware/auth.js';
 import type { AuthRequest } from './src/middleware/auth.js';
 import { getOrCreateUser, getUserObservations, addObservation } from './src/db/users.js';
-import { navigatorRateLimit, voiceRateLimit, validateAiRequest } from './src/middleware/ai-protection.js';
+import { navigatorRateLimit, voiceRateLimit, publicArchiveRateLimit, validateAiRequest } from './src/middleware/ai-protection.js';
 import { navigatorAiBudget, voiceAiBudget, getAiBudgetStatus } from './src/middleware/ai-budget.js';
 import { apiErrorHandler } from './src/middleware/api-error.js';
 import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview } from './src/services/mast.js';
@@ -39,7 +39,7 @@ app.get('/api/health', (_req, res) => {
 });
  
 // Search public JWST observation metadata through the official STScI MAST archive.
-app.get('/api/observations/search', async (req, res, next) => {
+app.get('/api/observations/search', publicArchiveRateLimit, async (req, res, next) => {
   try {
     const result = await searchPublicJwstObservations(req.query.target);
     res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
@@ -51,7 +51,7 @@ app.get('/api/observations/search', async (req, res, next) => {
 
 
 // Retrieve only explicitly public products for one MAST observation.
-app.get('/api/observations/:obsid/products', async (req, res, next) => {
+app.get('/api/observations/:obsid/products', publicArchiveRateLimit, async (req, res, next) => {
   try {
     const result = await getPublicJwstProducts(req.params.obsid);
     res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
@@ -61,7 +61,7 @@ app.get('/api/observations/:obsid/products', async (req, res, next) => {
   }
 });
 // Preview only the first 64 KiB of a public FITS product header; never proxy image payloads.
-app.get('/api/observations/:obsid/products/:productIndex/fits-header', async (req, res, next) => {
+app.get('/api/observations/:obsid/products/:productIndex/fits-header', publicArchiveRateLimit, async (req, res, next) => {
   try {
     const result = await getPublicFitsHeaderPreview(req.params.obsid, req.params.productIndex);
     res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
