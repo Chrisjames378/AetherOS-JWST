@@ -105,7 +105,7 @@ test('fetches a bounded FITS header only after verifying the product is public',
   const fetcher: typeof fetch = async (input, init) => {
     calls += 1;
     if (calls === 1) return jsonResponse({ data: [{ dataRights: 'PUBLIC', dataURI: 'mast:JWST/product1', productFilename: 'jw01234_x1.fits', productType: 'SCIENCE', productSubGroupDescription: 'X1D', calib_level: 3, size: 2880 }] });
-    assert.match(String(input), /^https:\/\/mast\\.stsci\\.edu\\/api\\/v0\\.1\\/Download\\/file\\?/);
+    assert.match(String(input), /^https:\/\/mast\.stsci\.edu\/api\/v0\.1\/Download\/file\?/);
     assert.equal(new Headers(init?.headers).get('range'), 'bytes=0-65535');
     return new Response(header, { status: 206, headers: { 'Content-Range': 'bytes 0-2879/2880' } });
   };
