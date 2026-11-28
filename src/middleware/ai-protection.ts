@@ -23,7 +23,7 @@ function createRateLimiter(maxRequests: number, windowMs: number) {
       res.setHeader('RateLimit-Limit', String(maxRequests));
       res.setHeader('RateLimit-Remaining', '0');
       res.setHeader('RateLimit-Reset', String(Math.ceil(bucket.resetAt / 1000)));
-      return res.status(429).json({ error: 'Too many AI requests. Please wait before trying again.' });
+      return res.status(429).json({ error: 'Too many requests. Please wait before trying again.' });
     }
 
     bucket.count += 1;
