@@ -164,3 +164,16 @@ The branch now includes `migrations/0002_ai_usage_daily.sql` and an atomic Postg
 ### Latest verification snapshot
 
 GitHub Actions run [46176230963](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46176230963) completed successfully for the application code: TypeScript check, middleware/service/database tests, and production asset build all passed. Subsequent changes were limited to Firestore rules and documentation; those rules still require Firebase Emulator validation. The Vercel status check continues to report the account build/deployment rate limit, so no fresh Preview URL or live `/api/health`/MAST smoke test is available. The working branch remains separate from `main`; no production migration, rules deployment, merge, or production deployment has been performed.
+
+
+## Latest hardening and verification — 29 November 2026
+
+- Repaired the collaboration Firestore rules. Room and invitation creation must be atomic and mutually bound with `getAfter`/`existsAfter`; invitation IDs are validated; only an invited non-member may add their own UID; existing members cannot add other identities or transfer room ownership; message writes are member-only and append-only.
+- Added Firebase Emulator tests covering owner room/invite creation, invited joins, outsider reads/writes, membership escalation, ownership transfer, mission-log cross-user isolation, invitation listing, and malformed codes.
+- Added a 30-per-minute per-IP best-effort rate limit to public MAST search, product listing, and FITS header preview endpoints.
+- Added hard streaming byte ceilings for FITS header reads and regression tests for upstream overflow/cancellation.
+- Added dependency overrides and refreshed the Bun lockfile for three previously detected HIGH-severity transitive dependency issues. Trivy now reports zero HIGH/CRITICAL findings in the resolved dependency graph.
+- Added Gitleaks scanning. The only finding was the public Firebase Web API key in the browser configuration; the exception is restricted to that key line in that file. Google Cloud API restrictions and Firebase App Check still require console-side verification.
+- Latest full CI run [46178405283](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46178405283) passed TypeScript, unit tests, Firebase Emulator rules tests, Vite production build, production server startup, homepage/API health smoke tests, Trivy, and Gitleaks.
+
+**Still not verified:** real public JWST image-pixel rendering, calibrated spectra, disposable PostgreSQL two-user integration, physical mobile profiling, Vercel Preview/live MAST acceptance, and Google Cloud Firebase key restrictions/App Check. No production database migration, Firestore rules deployment, PR merge, or production deployment has been performed.
