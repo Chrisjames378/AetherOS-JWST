@@ -97,3 +97,25 @@ This tracker separates code implementation from deployment and live acceptance. 
 ## Safety boundary
 
 No production database migration, Firebase rules deployment, PR merge, or production deployment is authorized by this tracker. Each requires a separate review and explicit approval.
+
+
+## Additional hardening pass — 29 November 2026
+
+### Implemented on the working branch
+- Added a streaming response reader that enforces a hard byte ceiling while reading, cancels the upstream stream immediately when the limit is exceeded, and rejects oversized declared content lengths.
+- FITS header preview now validates the upstream Content-Range end offset against the 64 KiB ceiling before reading the body. The preview endpoint no longer relies on buffering an arbitrary upstream arrayBuffer() and checking its size afterwards.
+- Added regression tests for bounded reads, declared oversized bodies, streaming overflow/cancellation, and MAST byte ranges beyond the preview ceiling.
+- Expanded GitHub Actions to run the production server after the build, verify /api/health and the homepage, and add dependency/configuration plus working-tree secret scanning.
+
+### Verification status
+- The existing application-code CI run passed before the CI workflow expansion.
+- The new runtime-smoke and security-scan jobs must complete successfully on the latest workflow commit before these gates are considered verified.
+- Trivy/Gitleaks findings, if any, must be reviewed and fixed rather than suppressed without justification.
+- No production deployment, database migration, Firestore rules deployment, or PR merge has been performed.
+
+### Next engineering gates
+1. Confirm the expanded CI workflow passes, including production startup and security scanning.
+2. Review dependency findings and add an explicit lockfile-based dependency update policy.
+3. Add a bounded, validated FITS image-data extraction path and scientific metadata/WCS validation before building an image renderer. Do not treat the current FITS header preview as pixel rendering.
+4. Complete Firebase Emulator and disposable PostgreSQL two-user isolation tests.
+5. Verify the preview deployment and mobile behaviour after the Vercel deployment limit clears.
