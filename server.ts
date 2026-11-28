@@ -9,7 +9,7 @@ import { getOrCreateUser, getUserObservations, addObservation } from './src/db/u
 import { navigatorRateLimit, voiceRateLimit, publicArchiveRateLimit, validateAiRequest } from './src/middleware/ai-protection.js';
 import { navigatorAiBudget, voiceAiBudget, getAiBudgetStatus } from './src/middleware/ai-budget.js';
 import { apiErrorHandler } from './src/middleware/api-error.js';
-import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview } from './src/services/mast.js';
+import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview, getPublicFitsImagePreview } from './src/services/mast.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -64,6 +64,17 @@ app.get('/api/observations/:obsid/products', publicArchiveRateLimit, async (req,
 app.get('/api/observations/:obsid/products/:productIndex/fits-header', publicArchiveRateLimit, async (req, res, next) => {
   try {
     const result = await getPublicFitsHeaderPreview(req.params.obsid, req.params.productIndex);
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Render a small grayscale preview from a real public 2D FITS image extension.
+app.get('/api/observations/:obsid/products/:productIndex/fits-image-preview', publicArchiveRateLimit, async (req, res, next) => {
+  try {
+    const result = await getPublicFitsImagePreview(req.params.obsid, req.params.productIndex);
     res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     res.json(result);
   } catch (error) {
