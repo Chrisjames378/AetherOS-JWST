@@ -113,7 +113,7 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 
 ### Verification status
 - The existing application-code CI run passed before the CI workflow expansion.
-- Latest complete GitHub Actions run [46178797127](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46178797127) passed TypeScript, 2D FITS preview tests, automated tests, Firestore Emulator rules tests, production build/startup smoke tests, Trivy, and Gitleaks.
+- Latest complete GitHub Actions run [46179314516](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46179314516) passed TypeScript, Astronomy Engine CommonJS loading, FITS preview tests, automated tests, Firestore Emulator rules tests, production build/startup smoke tests, Trivy, and Gitleaks.
 - Trivy reported zero HIGH/CRITICAL dependency findings after the patched transitive dependencies were resolved.
 - Gitleaks passed with a narrow exception for the single public Firebase Web API key line in `firebase-applet-config.json`; see `docs/SECURITY_CONFIGURATION.md`.
 - No production deployment, database migration, Firebase rules deployment, or PR merge has been performed.
@@ -123,7 +123,7 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 2. Review dependency findings and add an explicit lockfile-based dependency update policy.
 3. Live-test the new bounded FITS pixel-preview endpoint against public MAST products, then complete checksum and full WCS validation.
 4. Complete disposable PostgreSQL two-user integration tests; Firebase Emulator rules tests now pass in CI.
-5. Verify the preview deployment and mobile behaviour after the Vercel deployment limit clears.
+5. Create a fresh Preview after Vercel's daily deployment quota resets, then verify homepage, health, live MAST FITS pixels, and mobile behaviour.
 
 
 ### Dependency vulnerability remediation update
