@@ -61,15 +61,8 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
       - name: Scan dependencies and repository configuration
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln,misconfig
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          skip-dirs: public
-          exit-code: '1'
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" aquasec/trivy:0.69.3 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs /repo/public --exit-code 1 /repo
       - name: Scan working tree for committed secrets
         run: |
           docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.24.3 detect --source=/repo --no-git --redact --exit-code 1
