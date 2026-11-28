@@ -4,7 +4,7 @@ title = "AetherOS-JWST secret scanning"
 useDefault = true
 
 [[rules]]
-id = "gcp-api-key"
+id = "generic-api-key"
 
   [[rules.allowlists]]
   description = "The Firebase Web API key in the named browser config is public client configuration, not an authentication credential. Keep it API-restricted and enforce Firebase App Check."
