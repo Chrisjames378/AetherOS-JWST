@@ -149,3 +149,8 @@ The Firebase token middleware now accepts an injected verifier for deterministic
 ### Scientific field visualization
 
 The MAST search response now retains observation sky coordinates (`s_ra`, `s_dec`) and the landing page plots returned public observation positions around the resolved target centre using an approximate tangent-plane projection. The plot is based on archive coordinates, not detector pixels or spacecraft pointing telemetry. FITS header metadata preview remains distinct from calibrated image rendering.
+
+
+### Mobile performance continuation
+
+The JWST 4D renderer now detects low-power devices using coarse-pointer capability, hardware concurrency, and available device-memory hints. Those devices start at BALANCED LOD, use a 1.25 device-pixel-ratio ceiling, and cannot auto-recover above their baseline LOD. The main observatory renderer disables antialiasing and caps DPR at 1.0 on low-power devices, and pauses its animation loop while the document is hidden unless WebXR is presenting. These are code-level optimizations; real-device profiling on Android/iOS and desktop GPUs remains required.
