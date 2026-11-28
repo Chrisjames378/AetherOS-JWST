@@ -177,3 +177,14 @@ GitHub Actions run [46176230963](https://github.com/Chrisjames378/AetherOS-JWST/
 - Latest full CI run [46178405283](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46178405283) passed TypeScript, unit tests, Firebase Emulator rules tests, Vite production build, production server startup, homepage/API health smoke tests, Trivy, and Gitleaks.
 
 **Still not verified:** real public JWST image-pixel rendering, calibrated spectra, disposable PostgreSQL two-user integration, physical mobile profiling, Vercel Preview/live MAST acceptance, and Google Cloud Firebase key restrictions/App Check. No production database migration, Firestore rules deployment, PR merge, or production deployment has been performed.
+
+
+## Real FITS pixel preview implementation — 29 November 2026
+
+- Added a bounded 2D FITS image-HDU parser and pixel decoder for BITPIX 8, 16, 32, -32, and -64. It reads primary/IMAGE HDUs, prefers SCI extensions, applies BSCALE/BZERO, and preserves available WCS cards.
+- Added a server endpoint that fetches only explicit MAST byte ranges, refuses non-206/full-file responses, caps image data at 32 MiB, and produces a grayscale preview no larger than 512 × 512 pixels.
+- Integrated the preview into the MAST public-product viewer using an accessible canvas. The UI explicitly states that its linear min/max stretch is a visual preview, not calibrated scientific analysis.
+- Added synthetic FITS fixture tests for multi-HDU SCI selection, big-endian decoding, scaling, WCS metadata, and bounded MAST range access.
+- Latest complete CI run [46178797127](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46178797127) passed all checks, including TypeScript, 40 automated tests, Firebase Emulator rules tests, production build/server smoke tests, Trivy, and Gitleaks.
+
+**Still required:** test this endpoint against real live public MAST FITS products; add FITS checksum and comprehensive WCS validation; build spectral visualisation; complete disposable PostgreSQL integration, device profiling, Vercel Preview acceptance, and Firebase key restrictions/App Check verification. This preview is not research-grade analysis.
