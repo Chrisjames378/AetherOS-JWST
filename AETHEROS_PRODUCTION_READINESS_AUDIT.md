@@ -140,3 +140,12 @@ The working branch now enforces configurable per-instance UTC-day request allowa
 - **Collaboration:** The previous local-only mock has been replaced with authenticated Firestore room creation/join, 96-bit random invitation codes expiring after seven days, realtime room/member/message subscriptions, and member-scoped write rules. The Firestore rules are committed but have not been deployed to Firebase; collaboration must be tested in the Firebase Emulator with two users before external use.
 - **Gemini guardrails:** Navigator/voice endpoints now use configurable per-instance daily request allowances (defaults 120 each), per-IP minute limits, and output caps (768/256 tokens). This is not a global billing limit.
 - **Mobile rendering:** WebGL now detects low-power/mobile devices and starts at BALANCED LOD with a 1.25 DPR ceiling; recovery is constrained to the device's baseline tier. Hardware/device validation remains open.
+
+
+### Authentication and database test progress
+
+The Firebase token middleware now accepts an injected verifier for deterministic tests and has coverage for missing tokens, invalid tokens without verifier-detail leakage, and verified UID propagation. The PostgreSQL observation query is exposed as a query builder and has tests asserting that each request binds its own user-row ID. These tests improve regression coverage but do not replace two-user end-to-end integration against a disposable Firebase Emulator/PostgreSQL database.
+
+### Scientific field visualization
+
+The MAST search response now retains observation sky coordinates (`s_ra`, `s_dec`) and the landing page plots returned public observation positions around the resolved target centre using an approximate tangent-plane projection. The plot is based on archive coordinates, not detector pixels or spacecraft pointing telemetry. FITS header metadata preview remains distinct from calibrated image rendering.
