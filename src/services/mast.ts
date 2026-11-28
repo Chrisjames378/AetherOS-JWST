@@ -219,3 +219,68 @@ export async function getPublicJwstProducts(
     }));
   return { source: 'MAST / Space Telescope Science Institute', queriedAt: new Date().toISOString(), obsid, count: products.length, products };
 }
+
+import { parseFitsHeader, FITS_HEADER_PREVIEW_LIMIT_BYTES } from './fits.js';
+
+export interface PublicFitsHeaderResult {
+  source: 'MAST / Space Telescope Science Institute';
+  obsid: number;
+  productFilename: string;
+  productType: string | null;
+  productSubGroupDescription: string | null;
+  calib_level: number | null;
+  dataRights: 'PUBLIC';
+  preview: ReturnType<typeof parseFitsHeader>;
+}
+
+/** Fetch only the first bounded FITS header range for a verified public product. */
+export async function getPublicFitsHeaderPreview(
+  obsidInput: unknown,
+  productIndexInput: unknown,
+  fetcher: typeof fetch = fetch
+): Promise<PublicFitsHeaderResult> {
+  const products = await getPublicJwstProducts(obsidInput, fetcher);
+  const rawIndex = typeof productIndexInput === 'string' ? productIndexInput.trim() : String(productIndexInput ?? '');
+  if (!/^\\d{1,2}$/.test(rawIndex)) throw new MastSearchError('A valid product index is required.', 400);
+  const product = products.products[Number(rawIndex)];
+  if (!product) throw new MastSearchError('The requested public product was not found.', 404);
+  if (!/\\.fits$/i.test(product.productFilename)) {
+    throw new MastSearchError('Header preview currently supports uncompressed .fits products only. Download compressed products from MAST.', 415);
+  }
+  const downloadUrl = new URL('https://mast.stsci.edu/api/v0.1/Download/file');
+  downloadUrl.searchParams.set('uri', product.dataURI);
+  let response: Response;
+  try {
+    response = await fetcher(downloadUrl, {
+      headers: { Range: `bytes=0-${FITS_HEADER_PREVIEW_LIMIT_BYTES - 1}`, Accept: 'application/fits, application/octet-stream' },
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    throw new MastSearchError('The MAST FITS header download is temporarily unavailable.', 502);
+  }
+  if (response.status !== 206) {
+    throw new MastSearchError('MAST did not honour the bounded range request; the full FITS file was not downloaded.', 502);
+  }
+  const contentRange = response.headers.get('content-range') || '';
+  if (!/^bytes 0-\\d+\\/\\d+$/i.test(contentRange)) {
+    throw new MastSearchError('MAST returned an invalid FITS byte range.', 502);
+  }
+  const buffer = await response.arrayBuffer();
+  if (buffer.byteLength === 0 || buffer.byteLength > FITS_HEADER_PREVIEW_LIMIT_BYTES) {
+    throw new MastSearchError('MAST returned an oversized FITS header response.', 502);
+  }
+  try {
+    return {
+      source: 'MAST / Space Telescope Science Institute',
+      obsid: products.obsid,
+      productFilename: product.productFilename,
+      productType: product.productType,
+      productSubGroupDescription: product.productSubGroupDescription,
+      calib_level: product.calib_level,
+      dataRights: 'PUBLIC',
+      preview: parseFitsHeader(buffer),
+    };
+  } catch {
+    throw new MastSearchError('The selected MAST product did not contain a readable FITS header.', 422);
+  }
+}
