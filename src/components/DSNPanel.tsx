@@ -69,7 +69,9 @@ export const DSNPanel: React.FC<DSNPanelProps> = ({
 
   const totalSignals = data ? countTotalSignals(data) : 0;
   const updateTimestamp = data?.stations.find((s) => s.updatedMs > 0)?.updatedMs;
-  const timeFormatted = updateTimestamp
+  const timeFormatted = data?.simulated
+    ? 'Demo values'
+    : updateTimestamp
     ? new Date(updateTimestamp).toISOString().slice(11, 19) + ' UTC'
     : 'Live stream';
 
@@ -123,7 +125,7 @@ export const DSNPanel: React.FC<DSNPanelProps> = ({
           }`}
         >
           <Activity className="w-3.5 h-3.5" />
-          JWST Real-Time Link
+          JWST Link Simulator
         </button>
 
         <button
@@ -149,7 +151,7 @@ export const DSNPanel: React.FC<DSNPanelProps> = ({
           {activeTab === 'global-map'
             ? `${totalSignals} active carriers · Goldstone, Madrid & Canberra · ${timeFormatted}`
             : activeTab === 'realtime-link'
-            ? 'Sun-Earth L2 link · Ka-Band 28 Mb/s · Carrier locked'
+            ? 'Simulated Sun–Earth L2 link · illustrative Ka-band 28 Mb/s'
             : loading
             ? 'Querying NASA eyes.nasa.gov...'
             : `${totalSignals} active carriers · ${timeFormatted} · 15s poll`}
@@ -157,9 +159,15 @@ export const DSNPanel: React.FC<DSNPanelProps> = ({
         {loading && <RefreshCw className="w-3 h-3 animate-spin text-flare" />}
       </div>
 
+      {data?.simulated && (
+        <div role="status" className="px-4 py-2 text-xs text-amber-200 bg-amber-950/40 border-b border-amber-500/30 font-mono">
+          SIMULATED DEMONSTRATION DATA — the NASA feed is unavailable. These values are illustrative, not live spacecraft tracking.
+        </div>
+      )}
+
       {error && activeTab !== 'realtime-link' && (
         <div className="px-4 py-2 text-xs text-danger bg-danger/10 border-b border-danger/20 font-mono">
-          {error}. Using last verified tracking telemetry.
+          {error}. Showing simulated demonstration data; live tracking is unavailable.
         </div>
       )}
 

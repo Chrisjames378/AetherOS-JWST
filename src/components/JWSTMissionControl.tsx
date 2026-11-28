@@ -232,6 +232,7 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-md animate-fade-in font-mono text-fg">
       <div className="relative w-full max-w-5xl max-h-[92vh] flex flex-col bg-surface/95 border border-line rounded-xl shadow-2xl overflow-hidden">
+        <div role="note" className="px-4 py-2 border-b border-amber-500/30 bg-amber-950/30 text-[10px] leading-relaxed text-amber-200">SIMULATION ONLY — target slews, exposure state, station labels, temperatures, link rates, and instrument metrics are illustrative local values. No JWST command or spacecraft telemetry connection exists.</div>
         {/* HEADER BAR */}
         <div className="flex items-center justify-between px-4 py-3 bg-raised/80 border-b border-line">
           <div className="flex items-center gap-3">
@@ -241,10 +242,10 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-bold text-sm text-fg tracking-wide uppercase">
-                  NASA / ESA / CSA James Webb Space Telescope
+                  JWST-Inspired Mission Control Simulator
                 </span>
                 <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-signal/20 text-signal border border-signal/40 uppercase">
-                  L2 Halo Orbit
+                  SIMULATED L2 MODEL
                 </span>
                 {isSlewing ? (
                   <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse">
@@ -252,12 +253,12 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
                   </span>
                 ) : (
                   <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                    SCIENCE EXPOSURE ACTIVE
+                    SIMULATED EXPOSURE
                   </span>
                 )}
               </div>
               <p className="text-[11px] text-muted">
-                Sun-Earth L2 Lagrangian Point · 1,512,420 km from Earth · Ka-Band DSN Uplink (28.0 Mbps)
+                Modelled Sun–Earth L2 reference · illustrative link metrics
               </p>
             </div>
           </div>
@@ -286,10 +287,10 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
           </div>
         </div>
 
-        {/* REAL-TIME TELEMETRY STRIP */}
+        {/* SIMULATED SUBSYSTEM METRICS */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 px-4 py-2 bg-bg/90 border-b border-line text-[11px]">
           <div>
-            <span className="text-muted block text-[10px]">DSN GROUND STATION</span>
+            <span className="text-muted block text-[10px]">REFERENCE DSN STATION</span>
             <span className="font-bold text-fg flex items-center gap-1">
               <Radio className="w-3 h-3 text-signal" /> Canberra DSS-43
             </span>

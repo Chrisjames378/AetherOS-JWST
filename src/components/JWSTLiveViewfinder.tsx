@@ -633,7 +633,7 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Exposure timer & 4D live spectral modulation loop
+  // Exposure timer & locally simulated 4D spectral modulation loop
   useEffect(() => {
     const interval = setInterval(() => {
       setExpSec((prev) => (prev >= activeTarget.expTotalSec ? 0 : prev + 1));
@@ -658,6 +658,9 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85">
       <div className="relative flex flex-col w-full max-w-5xl max-h-[94vh] border border-line bg-surface rounded-lg shadow-2xl overflow-hidden font-mono">
+        <div role="note" className="px-4 py-2 border-b border-amber-500/30 bg-amber-950/30 text-[10px] leading-relaxed text-amber-200">
+          SIMULATION ONLY — the optical viewport, exposure timer, spectral curves, and instrument overlays are locally generated visualisations, not live JWST images or calibrated observation data.
+        </div>
         {/* 1. HEADER */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-line bg-bg">
           <div className="flex items-center gap-2.5">
@@ -703,10 +706,10 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
                   onClose();
                 }}
                 className="min-h-8 px-3 text-xs bg-signal text-signal-ink font-bold rounded hover:bg-signal/90 transition-colors flex items-center gap-1.5 shadow-lg"
-                title="Slew 3D Universe Camera to Target & Stream Live 4D Imagery Feed"
+                title="Slew the 3D camera to this target and open the simulated 4D view"
               >
                 <Compass className="w-3.5 h-3.5" />
-                Live 4D Target Feed
+                Open 4D Target Simulation
               </button>
             )}
             <button
@@ -810,7 +813,7 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
             </div>
           </div>
 
-          {/* REAL-TIME 4D CELESTIAL SPECTRAL PROJECTION OVERLAY */}
+          {/* SIMULATED 4D CELESTIAL SPECTRAL PROJECTION OVERLAY */}
           {showSpectralOverlay && (() => {
             const profile =
               TARGET_SPECTRAL_PROFILES[activeTarget.id] || TARGET_SPECTRAL_PROFILES.k218b_target;

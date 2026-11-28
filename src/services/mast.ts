@@ -1,0 +1,170 @@
+export interface PublicJwstObservation {
+  obsid: number | string | null;
+  obs_id: string | null;
+  target_name: string | null;
+  instrument_name: string | null;
+  filters: string | null;
+  dataproduct_type: string | null;
+  t_min: number | null;
+  t_max: number | null;
+  proposal_id: string | number | null;
+  proposal_pi: string | null;
+  calib_level: number | null;
+  dataRights: string | null;
+}
+
+export interface PublicJwstSearchResult {
+  source: 'MAST / Space Telescope Science Institute';
+  queriedAt: string;
+  target: string;
+  canonicalName: string;
+  coordinates: { raDeg: number; decDeg: number };
+  radiusArcsec: number;
+  count: number;
+  observations: PublicJwstObservation[];
+}
+
+type MastRecord = Record<string, unknown>;
+
+export class MastSearchError extends Error {
+  constructor(message: string, public readonly statusCode: number) {
+    super(message);
+    this.name = 'MastSearchError';
+  }
+}
+
+const MAST_INVOKE_URL = 'https://mast.stsci.edu/api/v0/invoke';
+const SEARCH_RADIUS_DEG = 0.02;
+const RESULT_LIMIT = 25;
+
+function textOrNull(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  return String(value);
+}
+
+function numberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function normalizeObservation(row: MastRecord): PublicJwstObservation {
+  return {
+    obsid: textOrNull(row.obsid) ?? numberOrNull(row.obsid),
+    obs_id: textOrNull(row.obs_id),
+    target_name: textOrNull(row.target_name),
+    instrument_name: textOrNull(row.instrument_name),
+    filters: textOrNull(row.filters),
+    dataproduct_type: textOrNull(row.dataproduct_type),
+    t_min: numberOrNull(row.t_min),
+    t_max: numberOrNull(row.t_max),
+    proposal_id: textOrNull(row.proposal_id) ?? numberOrNull(row.proposal_id),
+    proposal_pi: textOrNull(row.proposal_pi),
+    calib_level: numberOrNull(row.calib_level),
+    dataRights: textOrNull(row.dataRights),
+  };
+}
+
+async function mastRequest(
+  request: Record<string, unknown>,
+  fetcher: typeof fetch
+): Promise<MastRecord> {
+  let response: Response;
+  try {
+    response = await fetcher(MAST_INVOKE_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+        'User-Agent': 'AetherOS-JWST/0.1 (public MAST archive search)',
+      },
+      body: new URLSearchParams({ request: JSON.stringify(request) }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      throw new MastSearchError('The MAST archive request timed out. Please try again.', 504);
+    }
+    throw new MastSearchError('The MAST archive is temporarily unreachable. Please try again.', 502);
+  }
+
+  if (!response.ok) {
+    throw new MastSearchError('The MAST archive could not complete the search.', 502);
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new MastSearchError('The MAST archive returned an unreadable response.', 502);
+  }
+
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new MastSearchError('The MAST archive returned an unexpected response.', 502);
+  }
+
+  const record = payload as MastRecord;
+  if (String(record.status || '').toUpperCase() === 'ERROR') {
+    throw new MastSearchError('The MAST archive rejected the search request.', 502);
+  }
+  return record;
+}
+
+export async function searchPublicJwstObservations(
+  targetInput: unknown,
+  fetcher: typeof fetch = fetch
+): Promise<PublicJwstSearchResult> {
+  if (typeof targetInput !== 'string') {
+    throw new MastSearchError('Enter an astronomical target name.', 400);
+  }
+  const target = targetInput.trim().replace(/\s+/g, ' ');
+  if (!target || target.length > 100 || /[\u0000-\u001f<>]/.test(target)) {
+    throw new MastSearchError('Enter a valid target name (1–100 characters).', 400);
+  }
+
+  const resolved = await mastRequest({
+    service: 'Mast.Name.Lookup',
+    params: { input: target, format: 'json' },
+    format: 'json',
+    timeout: 15,
+  }, fetcher);
+
+  const coordinates = Array.isArray(resolved.resolvedCoordinate)
+    ? resolved.resolvedCoordinate as MastRecord[]
+    : [];
+  const first = coordinates[0];
+  const raDeg = numberOrNull(first?.ra);
+  const decDeg = numberOrNull(first?.decl);
+  if (!first || raDeg === null || decDeg === null || decDeg < -90 || decDeg > 90) {
+    throw new MastSearchError('MAST could not resolve that target name. Try a catalogue name such as M31, M42, or NGC 1300.', 404);
+  }
+
+  const archive = await mastRequest({
+    service: 'Mast.Caom.Filtered.Position',
+    params: {
+      columns: '*',
+      filters: [{ paramName: 'obs_collection', values: ['JWST'] }],
+      position: `${raDeg}, ${decDeg}, ${SEARCH_RADIUS_DEG}`,
+    },
+    format: 'json',
+    pagesize: RESULT_LIMIT,
+    page: 1,
+    removenullcolumns: true,
+    timeout: 20,
+  }, fetcher);
+
+  const rows = Array.isArray(archive.data) ? archive.data as MastRecord[] : [];
+  // Only surface records explicitly marked PUBLIC; never expose exclusive-access rows.
+  const publicRows = rows.filter((row) => String(row.dataRights || '').toUpperCase() === 'PUBLIC');
+  const observations = publicRows.slice(0, RESULT_LIMIT).map(normalizeObservation);
+  return {
+    source: 'MAST / Space Telescope Science Institute',
+    queriedAt: new Date().toISOString(),
+    target,
+    canonicalName: textOrNull(first.canonicalName) || target,
+    coordinates: { raDeg, decDeg },
+    radiusArcsec: SEARCH_RADIUS_DEG * 3600,
+    count: observations.length,
+    observations,
+  };
+}

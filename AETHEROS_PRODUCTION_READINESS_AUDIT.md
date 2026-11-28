@@ -1,0 +1,117 @@
+# AetherOS: JWST — Production Readiness Audit
+
+**Audit date:** 29 November 2026  
+**Repository:** https://github.com/Chrisjames378/AetherOS-JWST  
+**Working branch:** `aetheros-jwst/production-readiness`  
+**Scope:** Initial source-level review of the repository README, package manifest, Vite configuration, Express server entry point, and application entry point. This is not yet a full dependency, runtime, security, or scientific validation audit.
+
+## Executive assessment
+
+AetherOS: JWST is an ambitious React/TypeScript + Three.js astronomy and observatory application. The repository describes a broad interactive 3D solar-system/galactic scene, JWST-themed viewfinder and mission-control interfaces, science-tool demonstrations, a Gemini-powered navigator, authentication, and observation persistence.
+
+The existing work is a strong demonstration foundation. It must not, however, be presented as an operational NASA/JWST telemetry console or as producing validated scientific discoveries unless the relevant data feeds, instrument interfaces, calibration, and analysis have been independently verified. The interface should clearly label each value and visualisation as **live public data**, **computed ephemeris**, **modelled/simulated**, or **illustrative**.
+
+## Confirmed initial findings
+
+1. **Deployment architecture is partially prepared, but preview verification remains open.** Vercel now supports Express/Node server deployments and static assets from `public/`; its Express integration does not serve files through `express.static()`. The branch now builds Vite output into `public/` and keeps the Express server as the API entry point. Vercel announced WebSocket support in public beta in June 2026, but this repository does not yet implement a verified WebSocket collaboration server. References: https://vercel.com/docs/frameworks/backend/express and https://vercel.com/changelog/websocket-support-is-now-in-public-beta.
+2. **Production startup has been corrected, but not yet smoke-tested.** The start script now uses `tsx server.ts` and the package declares Node.js 20+. A GitHub Actions workflow has been added to type-check and build the app. A clean install, production startup, and deployment smoke test are still pending.
+3. **AI endpoint controls are improved but not production-complete.** Both Gemini endpoints now have bounded prompt/history validation, a 256 KB JSON body limit, per-instance best-effort rate limits, and generic provider error responses. They remain unauthenticated, and in-memory limits do not provide reliable global quotas across serverless instances. Add authenticated usage policy, shared/edge rate limiting, provider budgets, and monitoring before public launch. API keys remain server-side.
+4. **Identity and persistence need a single documented trust model.** The README references Firebase Authentication/Firestore and PostgreSQL/Drizzle. Review user ownership, token verification, row-level isolation, retention, backup, and failure behaviour. Do not assume Firestore and PostgreSQL are interchangeable sources of truth.
+5. **Scientific provenance must be explicit.** Distinguish genuine public archive data and validated ephemerides from procedural graphics, synthetic FITS output, modelled spectra, and simulated instrument telemetry. Every scientific dataset should carry source, observation/program identifiers where available, units, coordinate/time standard, processing version, and limitations.
+6. **Performance and accessibility need device-based testing.** Three.js rendering, adaptive LOD, mobile GPU memory, reduced-motion behaviour, keyboard navigation, screen-reader labels, and graceful WebGL failure need automated and manual checks.
+7. **PWA asset references have been corrected; installability still needs testing.** The manifest now points to the repository's existing SVG icon rather than missing PNG files, and the build output is configured under `public/`. Validate installability and confirm the service worker does not cache authenticated or sensitive API responses.
+
+## Proposed delivery sequence
+
+### Phase 1 — Baseline and safety
+- [x] Initial source-level inventory of key routes, environment settings, Firebase rules, database schema, and major services.
+- [x] Add bounded AI request validation and best-effort per-instance rate limits.
+- [x] Add `/api/health` liveness/configuration endpoint without exposing secrets.
+- [x] Add data-provenance disclosures and distinguish simulated DSN/JWST/collaboration content from public feeds.
+- [x] Correct PWA icon references and production asset output path.
+- [x] Add GitHub Actions checks for TypeScript, middleware tests, and Vite production build.
+- [x] Lazy-load the 3D scene and on-demand research tools to reduce first-render work.
+- [x] Separate the side-effect-free Vercel Express entry point from the local/standalone server launcher.
+- [x] Add tests for AI prompt/history/context limits and per-IP rate limiting.
+- [x] Add a public capability brief and outreach drafts for NASA supplier-development, KBR, STScI, and New Zealand Space Agency pathways.
+- [x] Add a tested JSON API error boundary that preserves safe 4xx status codes.
+- [x] Add public MAST JWST target/observation search and tests.
+- [ ] Run dependency audit, full secret scan, production startup smoke test, and preview deployment.
+
+### Phase 2 — Scientific integrity
+- [x] Add a server-side MAST target resolver and public JWST observation metadata search with explicit public-data filtering and source/coordinate provenance.
+- [ ] Add archive product retrieval and FITS preview/download with checksum, metadata, and rights verification.
+- Use the official STScI `jwst` calibration pipeline for supported processing workflows rather than recreating calibration claims in frontend code.
+- Validate coordinate frames, units, timestamps, spectral wavelength/flux conventions, uncertainty handling, and FITS metadata.
+- Label synthetic FITS exports as synthetic and prevent them from being mistaken for observational products.
+
+### Phase 3 — Security and backend
+- [x] Add basic AI request validation, payload limits, and best-effort per-instance rate limits.
+- [x] Prevent Firestore mission-log updates from changing the owning user ID.
+- [x] Support `DATABASE_URL` for managed PostgreSQL deployments.
+- [ ] Add AI endpoint authentication or an explicit anonymous quota policy, shared/edge rate limits, provider spending controls, and monitoring.
+- [ ] Verify Firebase rules and PostgreSQL access with two-user isolation tests.
+- [ ] Complete secret scanning and production logging review.
+
+### Phase 4 — Production delivery
+- [x] Add production start script, Vite output to Vercel's `public/` directory, API liveness endpoint, and CI workflow.
+- [x] Configure the existing `aetheros-jwst` Vercel project for Express and a separate branch preview; keep the existing production deployment untouched.
+- [ ] After the Vercel deployment limit resets, redeploy the latest branch and verify homepage, static assets, and `/api/health`.
+- [ ] Configure Firebase, Gemini, and PostgreSQL environment variables without exposing secrets.
+- [ ] Verify homepage, assets, API health, authentication, observation persistence, and mobile usability.
+- [ ] Implement and test a real collaboration transport before describing the collaboration room as multi-user.
+
+### Phase 5 — Research and industry presentation
+- Publish an accurate capability statement, architecture overview, data provenance policy, demo walkthrough, test evidence, and limitations.
+- Clearly state that AetherOS: JWST is an independent project and is not affiliated with, endorsed by, or an official NASA/ESA/CSA/STScI system.
+- Prepare tailored outreach for STScI/JWST science software communities, NASA small-business/partnership channels, and relevant aerospace/engineering contractors. Seek feedback and collaboration first; pursue procurement routes only where eligibility and requirements are met.
+
+## Initial source references reviewed
+
+- `README.md`
+- `package.json`
+- `vite.config.ts`
+- `server.ts`
+- `src/App.tsx`
+- `.env.example`
+
+
+## Implementation updates committed to the working branch
+
+The following changes are present on `aetheros-jwst/production-readiness`. The latest CI run passed; the Vercel runtime fix is not yet deployed:
+
+- Added `src/middleware/ai-protection.ts` with prompt/history size validation and best-effort per-instance rate limits for the Gemini endpoints.
+- Reduced the Express JSON request limit to 256 KB and made AI/database error responses less revealing.
+- Changed the production start command to `tsx server.ts` and declared Node.js `>=20`.
+- Added `/api/health` with service/version/uptime and non-secret integration-configuration flags. It is a liveness endpoint, not a database connectivity check.
+- Configured Vite to build to `public/` without deleting existing public assets; changed the production static fallback to the same directory.
+- Added `DATABASE_URL` support to the PostgreSQL pool.
+- Added GitHub Actions checks for dependency install, TypeScript, and production asset build.
+- Corrected missing PWA icon references and updated the project metadata.
+- Added clear disclosures to JWST link simulation, DSN simulated fallback, and local collaboration demo panels. The collaboration sample users/logs are not real remote participants.
+- Tightened Firestore mission-log update ownership so a user cannot change the document's `userId` to another account.
+- Rewrote the README around data provenance, limitations, and deployment setup.
+
+## Remaining deployment and verification blockers
+
+1. CI has not yet been observed passing; do not call the branch production-ready until the workflow completes.
+2. The Gemini endpoints are still callable without Firebase authentication. In-memory rate limits are not a substitute for shared quotas or provider-side spend controls.
+3. No real remote collaboration/WebSocket server is implemented or verified.
+4. Firebase/Firestore, PostgreSQL schema readiness, sign-in, and per-user persistence have not yet been exercised against a disposable test environment.
+5. MAST observation import and official STScI pipeline integration are not yet implemented. Use the [MAST archive](https://mast.stsci.edu/) and [STScI JWST pipeline documentation](https://jwst-docs.stsci.edu/jwst-science-calibration-pipeline) as the authoritative path for real observation products and calibration.
+6. Vercel preview build reached READY, but runtime smoke testing exposed a Node 24 JSON import-attribute error. The fix is committed in `207cf42` and passes CI, but a redeployment is blocked by Vercel's daily deployment API limit (HTTP 402; retry after 24 hours). The main deployment remains live and untouched. See `DEPLOYMENT_STATUS.md`.
+
+## Acceptance gates
+
+No production launch or external technical claim should be marked complete until:
+- clean install and reproducible build pass;
+- TypeScript and automated tests pass;
+- server starts using the documented production command;
+- secrets scan is clean;
+- auth and cross-user isolation tests pass;
+- API health/readiness and rate-limit tests pass;
+- data provenance and simulated/live labels are verified;
+- preview deployment passes desktop and mobile smoke tests.
+
+---
+This document records initial findings only. Items not inspected or tested must remain marked **not yet verified**, not assumed secure or complete.

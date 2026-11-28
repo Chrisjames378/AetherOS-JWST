@@ -3,18 +3,18 @@ import { Users, Wifi, Send, FileText, CheckCircle2, Copy } from 'lucide-react';
 import { PeerObserver, ResearchLogEntry } from '../types';
 
 export const MultiplayerCollab: React.FC = () => {
-  const [roomCode] = useState<string>('JWST-OMEGA-9');
+  const [roomCode] = useState<string>('DEMO-ROOM-01');
   const [peers] = useState<PeerObserver[]>([
-    { id: '1', name: 'Dr. Katherine Vance', role: 'Principal Investigator', status: 'observing', latencyMs: 38, station: 'STScI Baltimore', avatarColor: '#38bdf8' },
-    { id: '2', name: 'Commander Alex Mercer', role: 'Instrument Engineer', status: 'active', latencyMs: 64, station: 'NASA Goddard', avatarColor: '#e3a23b' },
-    { id: '3', name: 'Dr. Tiera Sterling', role: 'Data Scientist', status: 'active', latencyMs: 29, station: 'ESA Darmstadt', avatarColor: '#2fdbc4' },
-    { id: '4', name: 'Prof. Hiroshi Tanaka', role: 'Observatory Operator', status: 'idle', latencyMs: 110, station: 'JAXA Tokyo', avatarColor: '#a78bfa' },
+    { id: '1', name: 'Demo observer 01', role: 'Principal Investigator', status: 'observing', latencyMs: 38, station: 'Local demo', avatarColor: '#38bdf8' },
+    { id: '2', name: 'Demo observer 02', role: 'Instrument Engineer', status: 'active', latencyMs: 64, station: 'Local demo', avatarColor: '#e3a23b' },
+    { id: '3', name: 'Demo observer 03', role: 'Data Scientist', status: 'active', latencyMs: 29, station: 'Local demo', avatarColor: '#2fdbc4' },
+    { id: '4', name: 'Demo observer 04', role: 'Observatory Operator', status: 'idle', latencyMs: 110, station: 'Local demo', avatarColor: '#a78bfa' },
   ]);
 
   const [logs, setLogs] = useState<ResearchLogEntry[]>([
-    { id: 'l1', timestamp: '03:15:20 UTC', author: 'Dr. Vance', category: 'Solar MHD', message: 'X-Class solar flare coronal loop reconnection confirmed at X5.0 intensity.', verified: true },
-    { id: 'l2', timestamp: '03:18:04 UTC', author: 'Dr. Sterling', category: 'Spectroscopy', message: 'CO₂ absorption dip detected at 4.3µm in K2-18 b exoplanet transmission spectrum.', verified: true },
-    { id: 'l3', timestamp: '03:22:15 UTC', author: 'Alex Mercer', category: 'Telemetry', message: 'Primary mirror phasing verified at 18.2 nm RMS error. Ka-band downlink stable.', verified: true },
+    { id: 'l1', timestamp: '03:15:20 UTC', author: 'Demo observer 01', category: 'Solar MHD', message: '[DEMO] Illustrative solar-flare analysis entry; not an observed or verified event.', verified: false },
+    { id: 'l2', timestamp: '03:18:04 UTC', author: 'Demo observer 03', category: 'Spectroscopy', message: '[DEMO] Example spectral note; not a measured JWST observation.', verified: false },
+    { id: 'l3', timestamp: '03:22:15 UTC', author: 'Demo observer 02', category: 'Telemetry', message: '[DEMO] Example instrument-status note; not spacecraft telemetry.', verified: false },
   ]);
 
   const [newLogMessage, setNewLogMessage] = useState<string>('');
@@ -38,7 +38,7 @@ export const MultiplayerCollab: React.FC = () => {
         author: 'Lead Investigator (You)',
         category: 'Spectroscopy',
         message: newLogMessage.trim(),
-        verified: true,
+        verified: false,
       },
     ]);
     setNewLogMessage('');
@@ -46,14 +46,15 @@ export const MultiplayerCollab: React.FC = () => {
 
   return (
     <div className="space-y-4 max-w-6xl mx-auto font-mono text-fg">
+      <div role="note" className="rounded border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">DEMO MODE — observer cards and starter logs are sample content stored only in this browser session. No real people, NASA/ESA/JAXA systems, remote collaboration, or verification service is connected.</div>
       <div className="bg-bg border border-line rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-sm font-bold text-flare flex items-center gap-2 uppercase tracking-wider">
             <Users className="w-4 h-4 text-signal" />
-            <span>Observatory Collaboration Room</span>
+            <span>Collaboration Room — Demo Mode</span>
           </h2>
           <p className="text-xs text-muted mt-1">
-            Peer telemetry synchronization and shared science log stream across STScI, Goddard, ESA, and JAXA.
+            Local-only interface preview. No remote peers, external institutions, or shared network session are connected.
           </p>
         </div>
 
@@ -77,7 +78,7 @@ export const MultiplayerCollab: React.FC = () => {
         <div className="bg-bg border border-line rounded-lg p-4 space-y-3">
           <h3 className="font-bold text-xs uppercase tracking-wider text-fg flex items-center gap-2 border-b border-line pb-2">
             <Wifi className="w-3.5 h-3.5 text-signal" />
-            <span>Active Observers ({peers.length})</span>
+            <span>Sample Observers ({peers.length})</span>
           </h3>
 
           <div className="space-y-2">
@@ -107,7 +108,7 @@ export const MultiplayerCollab: React.FC = () => {
           <div>
             <h3 className="font-bold text-xs uppercase tracking-wider text-fg mb-3 flex items-center gap-2 border-b border-line pb-2">
               <FileText className="w-3.5 h-3.5 text-flare" />
-              <span>Shared Science Log Stream</span>
+              <span>Local Demo Log</span>
             </h3>
 
             <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
@@ -117,10 +118,7 @@ export const MultiplayerCollab: React.FC = () => {
                     <span className="font-bold text-flare">{log.author}</span>
                     <div className="flex items-center gap-2 text-muted">
                       <span>{log.timestamp}</span>
-                      <span className="text-signal flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" />
-                        Verified
-                      </span>
+                      <span className="text-amber-300 flex items-center gap-1">Sample · not verified</span>
                     </div>
                   </div>
                   <p className="text-xs text-fg">{log.message}</p>
@@ -132,7 +130,7 @@ export const MultiplayerCollab: React.FC = () => {
           <form onSubmit={handleAddLog} className="flex items-center gap-2 pt-2 border-t border-line">
             <input
               type="text"
-              placeholder="Broadcast observation note to peers..."
+              placeholder="Add a local demo note (not shared)..."
               value={newLogMessage}
               onChange={(e) => setNewLogMessage(e.target.value)}
               className="flex-1 bg-surface border border-line rounded px-3 py-2 text-xs text-fg focus:outline-none focus:border-signal"
@@ -142,7 +140,7 @@ export const MultiplayerCollab: React.FC = () => {
               className="bg-signal text-signal-ink font-bold px-4 py-2 rounded text-xs flex items-center gap-1.5 hover:bg-signal/90 transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Send</span>
+              <span>Add Demo Note</span>
             </button>
           </form>
         </div>

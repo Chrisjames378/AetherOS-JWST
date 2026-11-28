@@ -7,6 +7,9 @@ import {
   X,
   Orbit,
   ChevronDown,
+  Github,
+  Mail,
+  BriefcaseBusiness,
 } from 'lucide-react';
 import { AETHEROS_FAQ_ITEMS } from './FAQModal';
 import heroJwstImg from '../assets/images/landing_hero_jwst_1795865209144.jpg';
@@ -52,7 +55,7 @@ const SPACE_WEBSITES: SpaceWebsiteEntry[] = [
     url: 'https://eyes.nasa.gov/apps/solar-system/',
     domain: 'eyes.nasa.gov',
     description:
-      'Real-time 3D interactive visualization from NASA Jet Propulsion Laboratory tracking planets, comets, and active spacecraft.',
+      'Interactive 3D Solar System and spacecraft visualisation from NASA’s Jet Propulsion Laboratory.',
   },
   {
     id: 'nasa-dsn',
@@ -62,7 +65,7 @@ const SPACE_WEBSITES: SpaceWebsiteEntry[] = [
     url: 'https://eyes.nasa.gov/apps/dsn-now/dsn.html',
     domain: 'eyes.nasa.gov/dsn-now',
     description:
-      'Live status of Goldstone, Madrid, and Canberra ground antenna dishes communicating with JWST, Voyager 1, and Mars orbiters.',
+      'Public status view of Goldstone, Madrid, and Canberra Deep Space Network antennas and selected spacecraft links.',
   },
   {
     id: 'nasa-voyager',
@@ -72,7 +75,7 @@ const SPACE_WEBSITES: SpaceWebsiteEntry[] = [
     url: 'https://voyager.jpl.nasa.gov/',
     domain: 'voyager.jpl.nasa.gov',
     description:
-      'Live mission odometer, heliopause cosmic-ray instrument telemetry, and Golden Record archive for Voyager 1 and Voyager 2.',
+      'Mission odometer, heliopause science background, and Golden Record archive for Voyager 1 and Voyager 2.',
   },
   {
     id: 'noaa-swpc',
@@ -162,7 +165,7 @@ const SPACE_WEBSITES: SpaceWebsiteEntry[] = [
     url: 'https://www.spacex.com/',
     domain: 'spacex.com',
     description:
-      'Live launch manifests, Crew Dragon ISS flights, Artemis Starship HLS lunar lander updates, and interplanetary Mars transit updates.',
+      'Launch manifests, Crew Dragon ISS flights, Artemis lunar programme updates, and interplanetary mission information.',
   },
   {
     id: 'nzsa-mbie',
@@ -196,6 +199,31 @@ interface LandingPageProps {
   onOpenAIGuide: () => void;
 }
 
+interface MastObservationSummary {
+  obsid: number | string | null;
+  obs_id: string | null;
+  target_name: string | null;
+  instrument_name: string | null;
+  filters: string | null;
+  dataproduct_type: string | null;
+  proposal_id: string | number | null;
+  proposal_pi: string | null;
+  calib_level: number | null;
+  dataRights: string | null;
+}
+interface MastSearchPayload {
+  source: string;
+  queriedAt: string;
+  target: string;
+  canonicalName: string;
+  coordinates: { raDeg: number; decDeg: number };
+  radiusArcsec: number;
+  count: number;
+  observations: MastObservationSummary[];
+}
+
+const PUBLIC_CONTACT_EMAIL = (import.meta.env.VITE_PUBLIC_CONTACT_EMAIL as string | undefined)?.trim();
+
 export const LandingPage: React.FC<LandingPageProps> = ({
   onEnterObservatory,
   onOpenAIGuide,
@@ -205,11 +233,32 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [galaxyImgFailed, setGalaxyImgFailed] = useState(false);
   const [voyagerImgFailed, setVoyagerImgFailed] = useState(false);
+  const [mastTarget, setMastTarget] = useState('M31');
+  const [mastSearchLoading, setMastSearchLoading] = useState(false);
+  const [mastSearchError, setMastSearchError] = useState<string | null>(null);
+  const [mastSearchResults, setMastSearchResults] = useState<MastSearchPayload | null>(null);
 
   const visibleSites =
     siteFilter === 'all'
       ? SPACE_WEBSITES
       : SPACE_WEBSITES.filter((s) => s.category === siteFilter);
+
+  const handleMastSearch = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setMastSearchLoading(true);
+    setMastSearchError(null);
+    setMastSearchResults(null);
+    try {
+      const response = await fetch(`/api/observations/search?target=${encodeURIComponent(mastTarget)}`);
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'The MAST archive search failed.');
+      setMastSearchResults(payload as MastSearchPayload);
+    } catch (error) {
+      setMastSearchError(error instanceof Error ? error.message : 'Unable to search the MAST archive.');
+    } finally {
+      setMastSearchLoading(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 overflow-y-auto overflow-x-hidden bg-bg text-fg font-sans selection:bg-flare/30 selection:text-fg">
@@ -335,25 +384,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <main id="top" className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-10 py-8 sm:py-12 lg:py-16 space-y-16 sm:space-y-24">
         {/* 2. HERO SECTION */}
         <section className="space-y-8">
+          <div role="note" className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-4 py-3 text-xs leading-relaxed text-amber-100">
+            Independent simulation — not affiliated with NASA, ESA, CSA, or STScI. JWST link, instrument, and optical panels are illustrative; only panels explicitly marked with a public source display external data.
+          </div>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
             <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
               <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-muted">
-                <span>JWST L2 Telemetry</span>
+                <span>JWST-Inspired Simulation</span>
                 <span aria-hidden="true">·</span>
                 <span>Barred Spiral Milky Way</span>
                 <span aria-hidden="true">·</span>
-                <span>Real-Time Ephemeris</span>
+                <span>Computed Ephemeris</span>
               </div>
 
               <h1 className="text-[clamp(2.15rem,4vw,3.6rem)] font-bold tracking-tight leading-[1.08] text-fg [text-wrap:balance]">
-                Explore the live universe from Earth orbit to deep space.
+                Explore the Solar System and Deep Space.
               </h1>
 
               <p className="text-[15px] sm:text-base leading-relaxed text-muted max-w-[60ch]">
-                Navigate a full-scale 3D cosmos spanning the Solar System, Halley&apos;s Comet,
-                Voyager 1 at the heliopause, and the Milky Way galaxy. Inspect 4D infrared spectra
-                and ask the built-in Gemini AI guide to fly you anywhere or explain what is
-                happening in space right now.
+                Navigate an interactive 3D cosmos spanning the Solar System, Halley&apos;s Comet,
+                Voyager 1, and the Milky Way. Explore modelled infrared visualisations, synthetic
+                science tools, computed trajectories, and public space-weather data. Ask the Gemini
+                AI guide to navigate the scene or explain astronomy concepts.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -382,7 +434,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 {!heroImgFailed ? (
                   <img
                     src={heroJwstImg}
-                    alt="James Webb Space Telescope gold hexagonal mirror array at L2 overlooking cosmic infrared cliffs"
+                    alt="Illustrative JWST-inspired telescope artwork with a gold hexagonal mirror and deep-space background"
                     referrerPolicy="no-referrer"
                     onError={() => setHeroImgFailed(true)}
                     className="w-full h-full object-cover aspect-video lg:aspect-auto"
@@ -390,13 +442,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 ) : (
                   <div className="w-full h-full min-h-[280px] flex flex-col items-center justify-center p-8 bg-raised text-center space-y-2">
                     <Orbit className="w-10 h-10 text-flare" />
-                    <span className="text-sm font-semibold text-fg">James Webb Space Telescope · L2</span>
+                    <span className="text-sm font-semibold text-fg">JWST-Inspired Observatory Concept</span>
                   </div>
                 )}
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-bg/85 via-bg/20 to-transparent" />
                 <div className="absolute bottom-4 left-4 right-4 flex flex-wrap items-end justify-between gap-2 text-xs">
                   <div>
-                    <p className="font-semibold text-fg">Sun–Earth L2 Halo Boresight</p>
+                    <p className="font-semibold text-fg">Illustrative Sun–Earth L2 Halo Concept</p>
                     <p className="font-mono text-muted tabular-nums">1.50 million km anti-solar · 0.6–28.0 µm optics</p>
                   </div>
                 </div>
@@ -404,7 +456,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           </div>
 
-          {/* 4-Column Full-Width Telemetry KPI Strip */}
+          {/* 4-Column Observatory Overview Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 pt-2 border-t border-line">
             <div className="p-4 rounded-lg bg-surface border border-line">
               <p className="text-xs text-muted">Ephemeris Span</p>
@@ -482,7 +534,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <p className="text-sm leading-relaxed text-muted">
                     Explore the 27° tilted galactic bar, four logarithmic spiral arms, Orion Spur,
                     Main Asteroid and Kuiper belts, Saturn and Uranus ring systems, Pluto and Charon,
-                    and real-time Keplerian trajectories from 1986 to 2065.
+                    and computed Keplerian trajectories from 1986 to 2065.
                   </p>
                 </div>
 
@@ -521,14 +573,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-4">
                 <div className="space-y-2">
                   <div className="text-xs font-mono text-muted">
-                    02. Interstellar Telemetry · 166 AU
+                    02. Interstellar Trajectory Model · 166 AU
                   </div>
                   <h3 className="text-xl font-semibold text-fg">
                     Voyager 1, Voyager 2 &amp; Halley&apos;s Comet
                   </h3>
                   <p className="text-sm leading-relaxed text-muted">
                     Track Voyager 1 beyond the 120 AU heliopause or jump back to 1P/Halley&apos;s
-                    1986 perihelion with live anti-solar ion and dust tails.
+                    1986 perihelion with modelled anti-solar ion and dust tails.
                   </p>
                 </div>
 
@@ -545,19 +597,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
             </article>
 
-            {/* Card 3: Real-Time AI Guide */}
+            {/* Card 3: Gemini AI Guide */}
             <article className="rounded-xl border border-line bg-surface p-5 sm:p-6 flex flex-col justify-between gap-4">
               <div className="space-y-2">
                 <div className="text-xs font-mono text-signal">
-                  03. Real-Time Gemini Navigator
+                  03. Gemini AI Navigator
                 </div>
                 <h3 className="text-xl font-semibold text-fg">
-                  Ask AI to Fly Anywhere or Explain Live Space
+                  Ask AI to Navigate the Scene or Explain Astronomy
                 </h3>
                 <p className="text-sm leading-relaxed text-muted">
                   Ask in plain language or by voice: &ldquo;Take me to Saturn&rdquo;, &ldquo;What
                   am I looking at?&rdquo;, or &ldquo;What is happening in space right now?&rdquo;
-                  with live telemetry and web-grounded sources.
+                  with public web sources and application context.
                 </p>
               </div>
               <div>
@@ -579,7 +631,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   04. 4D Optical Viewfinder · Spectral Projection
                 </div>
                 <h3 className="text-xl font-semibold text-fg">
-                  Real-Time JWST Spectral Feed &amp; Science Tools
+                  JWST-Inspired Spectral Visualisations &amp; Science Tools
                 </h3>
                 <p className="text-sm leading-relaxed text-muted">
                   Switch between 3D orbital views and high-magnification 4D infrared optics for
@@ -609,9 +661,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* 4. QUICK MISSION LAUNCH STRIP */}
         <section id="missions" className="space-y-5">
           <div className="border-b border-line pb-3">
-            <p className="text-xs font-mono text-muted">Direct Telemetry Presets</p>
+            <p className="text-xs font-mono text-muted">Example Target Presets</p>
             <h2 className="mt-1 text-2xl font-bold tracking-tight text-fg">
-              Jump Straight Into Live Targets
+              Explore Example Targets
             </h2>
           </div>
 
@@ -751,7 +803,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <section id="portals" className="space-y-6">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-line pb-4">
             <div>
-              <p className="text-xs font-mono text-signal">Verified External Resources</p>
+              <p className="text-xs font-mono text-signal">Official External Resources</p>
               <h2 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-fg">
                 NASA &amp; Official Space Websites
               </h2>
@@ -767,7 +819,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 [
                   { id: 'all', label: 'All Sites' },
                   { id: 'nasa', label: 'NASA Sites' },
-                  { id: 'telemetry', label: 'Live Telemetry' },
+                  { id: 'telemetry', label: 'Public Data & Feeds' },
                   { id: 'agencies', label: 'Agencies & Archives' },
                 ] as const
               ).map((tab) => (
@@ -820,7 +872,181 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* 6. FREQUENTLY ASKED QUESTIONS & CONTROLS GUIDE */}
+        {/* 6. PUBLIC JWST ARCHIVE SEARCH */}
+        <section id="jwst-archive" className="space-y-6">
+          <div className="border-b border-line pb-4">
+            <p className="text-xs font-mono text-signal">STScI · MAST public archive</p>
+            <h2 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-fg">
+              Search real JWST observations
+            </h2>
+            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
+              Resolve an astronomical target name and search nearby JWST archive records.
+              Results are limited to observations explicitly marked PUBLIC by MAST; this
+              tool does not retrieve proprietary data or calibrated image files.
+            </p>
+          </div>
+
+          <form onSubmit={handleMastSearch} className="flex flex-col sm:flex-row gap-3 rounded-xl border border-line bg-surface p-4">
+            <label className="flex-1 space-y-2">
+              <span className="text-xs font-medium text-muted">Target name or catalogue identifier</span>
+              <input
+                value={mastTarget}
+                onChange={(event) => setMastTarget(event.target.value)}
+                minLength={1}
+                maxLength={100}
+                required
+                placeholder="Try M31, M42, NGC 1300..."
+                className="w-full min-h-11 rounded-lg border border-line bg-bg px-3 text-sm text-fg placeholder:text-muted focus-visible:outline-2 focus-visible:outline-signal"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={mastSearchLoading || !mastTarget.trim()}
+              className="sm:self-end min-h-11 rounded-lg bg-signal px-5 py-2 text-sm font-semibold text-signal-ink disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {mastSearchLoading ? 'Searching MAST…' : 'Search JWST archive'}
+            </button>
+          </form>
+
+          {mastSearchError && (
+            <div role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-fg">
+              {mastSearchError}
+            </div>
+          )}
+
+          {mastSearchResults && (
+            <div className="space-y-3" aria-live="polite">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold text-fg">
+                    {mastSearchResults.canonicalName}
+                    <span className="ml-2 text-xs font-normal text-muted">
+                      {mastSearchResults.count} public record{mastSearchResults.count === 1 ? '' : 's'}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-muted">
+                    J2000 coordinates · RA {mastSearchResults.coordinates.raDeg.toFixed(5)}° · Dec {mastSearchResults.coordinates.decDeg.toFixed(5)}°
+                    · search radius {mastSearchResults.radiusArcsec.toFixed(0)} arcsec
+                  </p>
+                </div>
+                <a
+                  href="https://mast.stsci.edu/portal/Mashup/Clients/Mast/Portal.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-semibold text-signal hover:underline"
+                >
+                  Open MAST Portal ↗
+                </a>
+              </div>
+
+              {mastSearchResults.observations.length === 0 ? (
+                <p className="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted">
+                  No observations explicitly marked PUBLIC were returned within this search radius.
+                  Try a different target name or use the MAST Portal for broader search options.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {mastSearchResults.observations.map((observation, index) => (
+                    <article
+                      key={String(observation.obsid ?? observation.obs_id ?? index)}
+                      className="rounded-lg border border-line bg-surface p-4 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <h4 className="text-sm font-semibold text-fg break-all">
+                          {observation.target_name || mastSearchResults.canonicalName}
+                        </h4>
+                        <span className="shrink-0 rounded-full border border-signal/30 bg-signal/10 px-2 py-1 text-[10px] font-mono text-signal">
+                          PUBLIC
+                        </span>
+                      </div>
+                      <p className="text-xs font-mono text-muted break-all">
+                        {observation.obs_id || `MAST observation ${observation.obsid ?? 'record'}`}
+                      </p>
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                        <div><dt className="text-muted">Instrument</dt><dd className="mt-0.5 text-fg">{observation.instrument_name || 'Not supplied'}</dd></div>
+                        <div><dt className="text-muted">Filter</dt><dd className="mt-0.5 text-fg">{observation.filters || 'Not supplied'}</dd></div>
+                        <div><dt className="text-muted">Data product</dt><dd className="mt-0.5 text-fg">{observation.dataproduct_type || 'Not supplied'}</dd></div>
+                        <div><dt className="text-muted">Calibration level</dt><dd className="mt-0.5 text-fg">{observation.calib_level ?? 'Not supplied'}</dd></div>
+                        <div><dt className="text-muted">Proposal</dt><dd className="mt-0.5 text-fg">{observation.proposal_id ?? 'Not supplied'}</dd></div>
+                        <div><dt className="text-muted">Principal investigator</dt><dd className="mt-0.5 text-fg">{observation.proposal_pi || 'Not supplied'}</dd></div>
+                      </dl>
+                    </article>
+                  ))}
+                </div>
+              )}
+              <p className="text-[11px] text-muted">
+                Source: {mastSearchResults.source}. Queried {new Date(mastSearchResults.queriedAt).toLocaleString()}.
+                Metadata only; verify product availability, data rights, and calibration in MAST before scientific use.
+              </p>
+            </div>
+          )}
+        </section>
+
+        {/* 7. WORK AND COLLABORATION CONTACT */}
+        <section id="work-with-me" className="space-y-6">
+          <div className="border-b border-line pb-4">
+            <p className="text-xs font-mono text-signal">Professional enquiries</p>
+            <h2 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-fg">
+              Work with the AetherOS developer
+            </h2>
+            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
+              Open to software development contracts, scientific visualisation projects,
+              technical collaboration, and opportunities to improve research tools.
+              AetherOS is an independent project and is not affiliated with NASA or any space agency.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-xl border border-line bg-surface p-5 space-y-3">
+              <div className="flex items-center gap-2 text-signal">
+                <BriefcaseBusiness className="w-5 h-5" />
+                <h3 className="font-semibold text-fg">Contract and project enquiries</h3>
+              </div>
+              <p className="text-sm leading-relaxed text-muted">
+                Please include your organisation, the work or opportunity, expected scope,
+                location, and the best way to arrange a conversation.
+              </p>
+              {PUBLIC_CONTACT_EMAIL ? (
+                <a
+                  href={`mailto:${PUBLIC_CONTACT_EMAIL}?subject=${encodeURIComponent('AetherOS project or work enquiry')}`}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-signal px-4 py-2 text-sm font-semibold text-signal-ink hover:opacity-90"
+                >
+                  <Mail className="w-4 h-4" />
+                  Email for work enquiries
+                </a>
+              ) : (
+                <p className="rounded-lg border border-flare/30 bg-flare/10 px-3 py-2 text-xs leading-relaxed text-muted">
+                  A public contact email has not been configured yet. Add
+                  VITE_PUBLIC_CONTACT_EMAIL after the new inbox is created and verified.
+                </p>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-line bg-surface p-5 space-y-3">
+              <div className="flex items-center gap-2 text-signal">
+                <Github className="w-5 h-5" />
+                <h3 className="font-semibold text-fg">Review the project and source</h3>
+              </div>
+              <p className="text-sm leading-relaxed text-muted">
+                Explore the code, development history, and current improvements. Please use
+                the project repository for technical feedback rather than posting private
+                employment or personal details in public issues.
+              </p>
+              <a
+                href="https://github.com/Chrisjames378/AetherOS-JWST"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm font-semibold text-fg hover:bg-raised"
+              >
+                <Github className="w-4 h-4" />
+                Open GitHub project
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
+        </section>
+
+        {/* 8. FREQUENTLY ASKED QUESTIONS & CONTROLS GUIDE */}
         <section id="faq" className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-line pb-4">
             <div>
@@ -864,7 +1090,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </section>
       </main>
 
-      {/* 6. QUIET FOOTER */}
+      {/* 9. QUIET FOOTER */}
       <footer className="border-t border-line bg-surface/60 mt-12">
         <div className="mx-auto max-w-[1360px] px-4 sm:px-6 lg:px-10 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-muted">
           <div className="space-y-1">

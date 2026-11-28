@@ -29,7 +29,7 @@ const INITIAL_LOGS: PacketLog[] = [
     time: '14:36:50.120',
     channel: 'DSN',
     level: 'success',
-    message: 'DSS-14 (Goldstone 70m) carrier acquisition locked on Ka-band 25.9 GHz.',
+    message: 'Demo DSS-14 station profile loaded; illustrative Ka-band channel selected.',
   },
   {
     id: 'log-2',
@@ -121,17 +121,17 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
           {
             channel: 'VC2',
             level: 'info',
-            message: `MIRI spectrometer integration step complete. Detector temp: 6.69K.`,
+            message: `Demo MIRI detector reading: 6.69 K (illustrative).`,
           },
           {
             channel: 'VC3',
             level: 'success',
-            message: `FGS guide star track active on GuideStar-J2026. Pointing RMS: 0.0009 arcsec.`,
+            message: `Demo FGS tracking state: GuideStar-J2026; illustrative pointing RMS 0.0009 arcsec.`,
           },
           {
             channel: 'DSN',
             level: 'success',
-            message: `Reed-Solomon / LDPC FEC frame sync 100% lock, 0 packet loss.`,
+            message: `Synthetic FEC status: frame sync 100%, packet loss 0 (demo value).`,
           },
           {
             channel: 'VC0',
@@ -141,7 +141,7 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
           {
             channel: 'VC1',
             level: 'info',
-            message: `NIRSpec multi-object microshutter array telemetry: 248,000 shutters verified.`,
+            message: `Illustrative NIRSpec shutter-array status: 248,000 channels represented; not a measured instrument state.`,
           },
         ];
 
@@ -172,7 +172,7 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
           time: new Date().toTimeString().slice(0, 8),
           channel: 'DSN',
           level: 'warn',
-          message: 'Telemetry downlink carrier unlocked. Station receiver in carrier search mode.',
+          message: 'SIMULATION PAUSED. No spacecraft connection was changed.',
         },
       ]);
     } else {
@@ -184,7 +184,7 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
           time: new Date().toTimeString().slice(0, 8),
           channel: 'DSN',
           level: 'info',
-          message: `Attempting carrier acquisition with ${activeStation}... Sweeping PLL frequency.`,
+          message: `Simulating carrier acquisition with ${activeStation}...`,
         },
       ]);
 
@@ -198,7 +198,7 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
             time: new Date().toTimeString().slice(0, 8),
             channel: 'DSN',
             level: 'success',
-            message: `Carrier locked on ${band}-band. Frame sync recovered. Demodulating packets.`,
+            message: `Demo carrier state set to active on ${band}-band. Synthetic packets resumed.`,
           },
         ]);
       }, 1500);
@@ -216,7 +216,7 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
         channel: 'DSN',
         level: 'info',
         message: `Switched downlink receiver to ${newBand}-band (${
-          newBand === 'Ka' ? '25.9 GHz Science Downlink' : '2.2 GHz Real-time Telemetry'
+          newBand === 'Ka' ? '25.9 GHz illustrative downlink channel' : '2.2 GHz simulated telemetry channel'
         }).`,
       },
     ]);
@@ -224,6 +224,7 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
 
   return (
     <div className="border border-line bg-surface/80 rounded p-3 space-y-3">
+      <div role="note" className="rounded border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-[10px] font-mono text-amber-200">SIMULATION ONLY — all link states, packet counts, rates, temperatures and instrument values in this panel are generated locally for demonstration. No connection to the JWST spacecraft or NASA Deep Space Network is made.</div>
       {/* 1. STATUS HEADER */}
       <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
         <div className="flex items-center gap-2">
@@ -238,14 +239,14 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
           />
           <div>
             <h4 className="font-mono text-xs font-bold text-fg flex items-center gap-1.5">
-              <span>JWST REAL-TIME LINK</span>
+              <span>JWST LINK SIMULATOR</span>
               <span className="text-[10px] text-muted font-normal">
                 (Sun–Earth L2 · 1,500,000 km)
               </span>
             </h4>
             <p className="text-[10px] text-muted font-mono">
               {isConnected
-                ? `LOCKED · ${activeStation} · RTLT: 4.98s`
+                ? `SIMULATION ACTIVE · ${activeStation} · RTLT MODEL: 4.98s`
                 : isAcquiring
                 ? 'SEARCHING FREQUENCY SWEEP...'
                 : 'LINK OFFLINE · NO CARRIER'}
@@ -271,28 +272,28 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
           ) : isConnected ? (
             <>
               <WifiOff className="w-3 h-3" />
-              Drop Link
+              Pause Simulation
             </>
           ) : (
             <>
               <Wifi className="w-3 h-3" />
-              Acquire Link
+              Resume Simulation
             </>
           )}
         </button>
       </div>
 
-      {/* LIVE BORESIGHT VIEW BANNER */}
+      {/* SIMULATED BORESIGHT PREVIEW */}
       {onOpenViewfinder && (
         <div className="border border-flare/50 bg-flare/10 p-2.5 rounded flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-mono">
             <Camera className="w-4 h-4 text-flare animate-pulse" />
             <div>
               <span className="font-bold text-fg block text-[11px]">
-                LIVE JWST OPTICAL BORESIGHT STREAM
+                SIMULATED JWST OPTICAL VIEW
               </span>
               <span className="text-[10px] text-muted block">
-                Target: WASP-96b Atmospheric Transit (NIRSpec PRISM)
+                Illustrative target scene · not a live instrument feed
               </span>
             </div>
           </div>
@@ -307,10 +308,10 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
         </div>
       )}
 
-      {/* 2. REAL-TIME METRICS GRID */}
+      {/* 2. SIMULATED METRICS GRID */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs">
         <div className="border border-line/60 bg-bg/80 p-2 rounded">
-          <span className="text-[10px] text-muted block">DOWNLINK RATE</span>
+          <span className="text-[10px] text-muted block">SIMULATED DOWNLINK RATE</span>
           <span className="text-sm font-bold text-signal flex items-baseline gap-1 mt-0.5">
             {downlinkMbps.toFixed(2)}
             <span className="text-[10px] font-normal text-muted">
@@ -320,7 +321,7 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
         </div>
 
         <div className="border border-line/60 bg-bg/80 p-2 rounded">
-          <span className="text-[10px] text-muted block">CARRIER SNR</span>
+          <span className="text-[10px] text-muted block">SIMULATED CARRIER SNR</span>
           <span className="text-sm font-bold text-flare flex items-baseline gap-1 mt-0.5">
             {isConnected ? `${snrDb.toFixed(1)} dB` : '0.0 dB'}
             <span className="text-[10px] font-normal text-muted">
@@ -330,21 +331,21 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
         </div>
 
         <div className="border border-line/60 bg-bg/80 p-2 rounded">
-          <span className="text-[10px] text-muted block">PACKETS RECEIVED</span>
+          <span className="text-[10px] text-muted block">SYNTHETIC PACKETS</span>
           <span className="text-sm font-bold text-fg block mt-0.5">
             {totalPackets.toLocaleString()}
           </span>
         </div>
 
         <div className="border border-line/60 bg-bg/80 p-2 rounded">
-          <span className="text-[10px] text-muted block">SESSION DATA</span>
+          <span className="text-[10px] text-muted block">SIMULATED SESSION DATA</span>
           <span className="text-sm font-bold text-fg block mt-0.5">
             {(dataDownloadedMb / 1024).toFixed(2)} GB
           </span>
         </div>
       </div>
 
-      {/* 3. VIRTUAL CHANNEL MULTIPLEXING BAR */}
+      {/* 3. ILLUSTRATIVE CHANNEL MIX BAR */}
       <div className="space-y-1.5 font-mono text-[11px]">
         <div className="flex items-center justify-between text-muted text-[10px]">
           <span>VIRTUAL CHANNEL MULTIPLEXING</span>
@@ -406,9 +407,9 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
         <div className="flex items-center justify-between text-[10px] font-mono text-muted">
           <span className="flex items-center gap-1">
             <Terminal className="w-3 h-3 text-flare" />
-            LIVE TELEMETRY PACKET LOG
+            SIMULATED PACKET LOG
           </span>
-          <span className="text-signal animate-pulse">STREAM ACTIVE</span>
+          <span className="text-signal animate-pulse">LOCAL SIMULATION ACTIVE</span>
         </div>
 
         <div

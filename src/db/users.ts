@@ -1,5 +1,5 @@
-import { db } from './index.ts';
-import { users, observations } from './schema.ts';
+import { db } from './index.js';
+import { users, observations } from './schema.js';
 import { eq, desc } from 'drizzle-orm';
 
 export async function getOrCreateUser(

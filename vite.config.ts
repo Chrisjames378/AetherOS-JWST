@@ -11,12 +11,12 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
+        includeAssets: ['icon.svg'],
         manifest: {
           id: '/',
           name: 'AetherOS: JWST Space Telescope Simulator',
           short_name: 'AetherOS',
-          description: 'NASA JWST flight engine, solar MHD flare simulation, spectroscopy, exoplanet inversion, and FITS data exporter.',
+          description: 'Independent JWST-inspired observatory simulator and astrophysics research toolkit.',
           theme_color: '#0b0e14',
           background_color: '#07090e',
           display: 'standalone',
@@ -24,22 +24,10 @@ export default defineConfig(() => {
           scope: '/',
           icons: [
             {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
+              src: '/icon.svg',
+              sizes: 'any',
+              type: 'image/svg+xml',
               purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
             },
           ],
         },
@@ -51,6 +39,24 @@ export default defineConfig(() => {
         },
       }),
     ],
+    // Vercel serves files from /public as static assets. Keep existing public
+    // assets intact while writing the Vite production build into that directory.
+    publicDir: false,
+    build: {
+      outDir: 'public',
+      emptyOutDir: false,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('/node_modules/three/')) return 'three';
+            if (id.includes('/node_modules/firebase/')) return 'firebase';
+            if (id.includes('/node_modules/@google/genai/')) return 'gemini';
+            if (id.includes('/node_modules/recharts/')) return 'charts';
+            if (id.includes('/node_modules/motion/')) return 'motion';
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
@@ -60,6 +66,12 @@ export default defineConfig(() => {
       port: 3000,
       host: '0.0.0.0',
       hmr: false,
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:3001',
+          changeOrigin: true,
+        },
+      },
     },
   };
 });

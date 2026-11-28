@@ -24,6 +24,8 @@ export interface DSNStation {
 
 export interface DSNFeedData {
   stations: DSNStation[];
+  source: string;
+  simulated: boolean;
 }
 
 // Craft code mapping to celestial sky id
@@ -89,6 +91,8 @@ export function countTotalSignals(feed: DSNFeedData): number {
 export function getSimulatedDSNFeed(): DSNFeedData {
   const now = Date.now();
   return {
+    source: 'Simulated demonstration data',
+    simulated: true,
     stations: [
       {
         code: 'gdscc',
@@ -278,7 +282,7 @@ export async function fetchLiveDSNData(): Promise<DSNFeedData> {
       });
 
       if (stations.length > 0) {
-        return { stations };
+        return { stations, source: 'NASA Eyes DSN XML feed', simulated: false };
       }
     } catch {
       // Continue to next URL or fallback
