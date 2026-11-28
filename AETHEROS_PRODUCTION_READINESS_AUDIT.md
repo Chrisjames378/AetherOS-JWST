@@ -154,3 +154,8 @@ The MAST search response now retains observation sky coordinates (`s_ra`, `s_dec
 ### Mobile performance continuation
 
 The JWST 4D renderer now detects low-power devices using coarse-pointer capability, hardware concurrency, and available device-memory hints. Those devices start at BALANCED LOD, use a 1.25 device-pixel-ratio ceiling, and cannot auto-recover above their baseline LOD. The main observatory renderer disables antialiasing and caps DPR at 1.0 on low-power devices, and pauses its animation loop while the document is hidden unless WebXR is presenting. These are code-level optimizations; real-device profiling on Android/iOS and desktop GPUs remains required.
+
+
+### Shared Gemini quota option
+
+The branch now includes `migrations/0002_ai_usage_daily.sql` and an atomic PostgreSQL upsert that reserves a request against a shared UTC-day counter for the navigator and voice scopes. Set `AI_BUDGET_STORE=postgres` only after applying the migration to the intended database. When enabled, the API fails closed with HTTP 503 if the quota store is unavailable and returns HTTP 429 when the shared limit is exhausted. Until enabled, the service retains process-local counters. This is still a request-count budget, not a guaranteed monetary cap; configure provider billing budgets and alerts separately. No migration has been applied to production.
