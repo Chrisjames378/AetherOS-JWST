@@ -241,7 +241,7 @@ app.post('/api/observations', requireAuth, async (req: AuthRequest, res) => {
 });
 
 // 3. Real-Time Gemini Space Navigator & Live Telemetry Guide
-app.post('/api/gemini/navigator', navigatorRateLimit, navigatorAiBudget.middleware, validateAiRequest, async (req, res) => {
+app.post('/api/gemini/navigator', navigatorRateLimit, validateAiRequest, navigatorAiBudget.middleware, async (req, res) => {
   try {
     const { prompt, conversationHistory, appContext } = req.body;
 
@@ -351,7 +351,7 @@ app.post('/api/gemini/navigator', navigatorRateLimit, navigatorAiBudget.middlewa
 });
 
 // 4. Gemini Voice Assistant Endpoint (upgraded to gemini-4-hydrogen)
-app.post('/api/gemini/voice-assistant', voiceRateLimit, voiceAiBudget.middleware, validateAiRequest, async (req, res) => {
+app.post('/api/gemini/voice-assistant', voiceRateLimit, validateAiRequest, voiceAiBudget.middleware, async (req, res) => {
   try {
     const { prompt, conversationHistory, systemPrompt } = req.body;
 
