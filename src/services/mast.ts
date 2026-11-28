@@ -320,10 +320,10 @@ export async function getPublicFitsImagePreview(
 ): Promise<PublicFitsImagePreviewResult> {
   const products = await getPublicJwstProducts(obsidInput, fetcher);
   const rawIndex = typeof productIndexInput === 'string' ? productIndexInput.trim() : String(productIndexInput ?? '');
-  if (!/^\\d{1,2}$/.test(rawIndex)) throw new MastSearchError('A valid product index is required.', 400);
+  if (!/^\d{1,2}$/.test(rawIndex)) throw new MastSearchError('A valid product index is required.', 400);
   const product = products.products[Number(rawIndex)];
   if (!product) throw new MastSearchError('The requested public product was not found.', 404);
-  if (!/\\.fits$/i.test(product.productFilename)) {
+  if (!/\.fits$/i.test(product.productFilename)) {
     throw new MastSearchError('Pixel preview currently supports uncompressed .fits products only.', 415);
   }
 
@@ -348,7 +348,7 @@ export async function getPublicFitsImagePreview(
     if (response.status !== 206) {
       throw new MastSearchError('MAST did not honour the bounded FITS byte-range request.', 502);
     }
-    const match = /^bytes (\\d+)-(\\d+)\\/(\\d+)$/i.exec(response.headers.get('content-range') || '');
+    const match = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(response.headers.get('content-range') || '');
     if (!match) throw new MastSearchError('MAST returned an invalid FITS byte range.', 502);
     const rangeStart = Number(match[1]);
     const rangeEnd = Number(match[2]);
