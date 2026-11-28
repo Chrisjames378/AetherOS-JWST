@@ -79,7 +79,7 @@ The existing work is a strong demonstration foundation. It must not, however, be
 
 ## Implementation updates committed to the working branch
 
-The following changes are present on `aetheros-jwst/production-readiness`. The latest CI run passed; the Vercel runtime fix is not yet deployed:
+The following changes are present on `aetheros-jwst/production-readiness`. The latest CI run passed; the Vercel runtime fix and MAST product retrieval are not yet deployed:
 
 - Added `src/middleware/ai-protection.ts` with prompt/history size validation and best-effort per-instance rate limits for the Gemini endpoints.
 - Reduced the Express JSON request limit to 256 KB and made AI/database error responses less revealing.
@@ -95,7 +95,7 @@ The following changes are present on `aetheros-jwst/production-readiness`. The l
 
 ## Remaining deployment and verification blockers
 
-1. CI has not yet been observed passing; do not call the branch production-ready until the workflow completes.
+1. **CI passes on the current working branch.** The latest GitHub Actions run completed successfully: TypeScript check, middleware/service tests, and production asset build all passed. Preview runtime and deployment smoke tests remain open.
 2. The Gemini endpoints are still callable without Firebase authentication. In-memory rate limits are not a substitute for shared quotas or provider-side spend controls.
 3. No real remote collaboration/WebSocket server is implemented or verified.
 4. Firebase/Firestore, PostgreSQL schema readiness, sign-in, and per-user persistence have not yet been exercised against a disposable test environment.
@@ -121,3 +121,6 @@ This document records initial findings only. Items not inspected or tested must 
 ### Public product retrieval update
 
 The working branch now exposes `GET /api/observations/:obsid/products`, backed by `Mast.Caom.Products`. The service validates numeric observation IDs, returns only product rows explicitly marked `dataRights: PUBLIC`, and requires a product `dataURI`. The landing page lists those public products and links to the official STScI MAST download endpoint; AetherOS does not proxy or retain downloaded files. Automated tests cover public-only filtering, missing rights/URI metadata, and malformed observation IDs. Browser-side FITS preview and checksum verification remain unimplemented and must not be claimed as complete.
+
+
+**Latest verification:** GitHub Actions run [46172266113](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46172266113) completed successfully on the working branch. TypeScript, automated tests, and Vite production asset build passed. The Vercel deployment status check remains blocked by the account's build/deployment rate limit; this is not a failed application build. The `main` branch remains unchanged, and the working branch is seven commits ahead of `main` with no commits behind it.
