@@ -38,7 +38,7 @@ This tracker separates code implementation from deployment and live acceptance. 
 - Mission-log ownership rules prevent user ID reassignment.
 
 **Still required**
-- Two-user Firebase Emulator tests.
+- [x] Two-user Firebase Emulator tests for room creation/join, outsider denial, membership escalation, and mission-log ownership.
 - Disposable PostgreSQL integration tests with separate user records.
 - Negative tests for cross-user reads/writes across every user-owned collection.
 - No production database or Firebase rules have been modified by this branch.
@@ -47,6 +47,7 @@ This tracker separates code implementation from deployment and live acceptance. 
 
 **Implemented**
 - Per-IP minute rate limits and prompt/history size validation.
+- Public MAST search, product, and FITS-header routes are limited to 30 requests per IP per minute (best-effort per instance).
 - Navigator and voice output caps (768 and 256 tokens).
 - Per-instance daily quotas (defaults 120 requests per endpoint).
 - Optional PostgreSQL shared daily quota using an atomic upsert, with a migration and fail-closed behaviour.
@@ -66,7 +67,7 @@ This tracker separates code implementation from deployment and live acceptance. 
 
 **Still required**
 - Deploy reviewed Firestore rules to the confirmed Firebase project.
-- Firebase Emulator two-user/unauthorized-user tests.
+- [x] Firebase Emulator two-user/unauthorized-user tests.
 - Presence, role management, invitation revocation, room cleanup, and file sharing.
 - No external collaboration service is claimed live yet.
 
@@ -109,15 +110,16 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 
 ### Verification status
 - The existing application-code CI run passed before the CI workflow expansion.
-- The new runtime-smoke and security-scan jobs must complete successfully on the latest workflow commit before these gates are considered verified.
-- Trivy/Gitleaks findings, if any, must be reviewed and fixed rather than suppressed without justification.
-- No production deployment, database migration, Firestore rules deployment, or PR merge has been performed.
+- Latest complete GitHub Actions run [46178405283](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46178405283) passed TypeScript, automated tests, Firestore Emulator rules tests, production build/startup smoke tests, Trivy, and Gitleaks.
+- Trivy reported zero HIGH/CRITICAL dependency findings after the patched transitive dependencies were resolved.
+- Gitleaks passed with a narrow exception for the single public Firebase Web API key line in `firebase-applet-config.json`; see `docs/SECURITY_CONFIGURATION.md`.
+- No production deployment, database migration, Firebase rules deployment, or PR merge has been performed.
 
 ### Next engineering gates
 1. Confirm the expanded CI workflow passes, including production startup and security scanning.
 2. Review dependency findings and add an explicit lockfile-based dependency update policy.
 3. Add a bounded, validated FITS image-data extraction path and scientific metadata/WCS validation before building an image renderer. Do not treat the current FITS header preview as pixel rendering.
-4. Complete Firebase Emulator and disposable PostgreSQL two-user isolation tests.
+4. Complete disposable PostgreSQL two-user integration tests; Firebase Emulator rules tests now pass in CI.
 5. Verify the preview deployment and mobile behaviour after the Vercel deployment limit clears.
 
 
@@ -125,5 +127,5 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 
 - The first Trivy scan identified three HIGH-severity transitive dependency findings: @grpc/grpc-js (CVE-2026-101916), body-parser (CVE-2026-111181), and source-map-js (CVE-2026-93749).
 - Added package-manager overrides targeting patched releases and refreshed the Bun lockfile in CI. A subsequent Trivy scan reported zero vulnerabilities for the resolved lockfile.
-- The secret scan detected one finding but did not yet provide a reviewable location in the first run. The workflow now emits a redacted JSON report and verbose finding metadata so the item can be classified and remediated; no allowlist has been added.
-- Production server startup, homepage response, and /api/health smoke checks passed in the completed runtime job before the lockfile automation was added. The latest full workflow still needs a clean end-to-end run.
+- The initial secret scan identified the public Firebase Web API key in the browser configuration. It is documented as public client configuration and narrowly allowlisted by file and exact JSON line; server credentials remain unallowlisted.
+- Production server startup, homepage response, /api/health, Firestore Emulator rules, dependency scan, and secret scan now pass together in the latest complete workflow.
