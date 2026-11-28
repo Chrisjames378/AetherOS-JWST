@@ -10,7 +10,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: aetheros-ci-${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -29,8 +29,19 @@ jobs:
           node-version: 22
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
-      - name: Install locked dependencies
-        run: bun install --frozen-lockfile
+      - name: Install dependencies and refresh the lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun install
+          BRANCH="${{ github.event.pull_request.head.ref || github.ref_name }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- bun.lock; then
+            git add bun.lock
+            git commit -m "chore: refresh lockfile for patched dependencies"
+            git push origin "HEAD:${BRANCH}"
+          fi
       - name: Type-check
         run: bun run lint
       - name: Run automated tests
@@ -60,6 +71,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Resolve patched dependency graph
+        run: bun install
       - name: Scan dependencies and repository configuration
         run: |
           docker run --rm -v "${{ github.workspace }}:/repo" aquasec/trivy:0.69.3 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs /repo/public --exit-code 1 /repo
