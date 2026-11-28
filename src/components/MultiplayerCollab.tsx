@@ -1,150 +1,271 @@
-import React, { useState } from 'react';
-import { Users, Wifi, Send, FileText, CheckCircle2, Copy } from 'lucide-react';
-import { PeerObserver, ResearchLogEntry } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, Copy, FileText, LogIn, Plus, Send, Users, Wifi } from 'lucide-react';
+import {
+  Timestamp,
+  addDoc,
+  arrayUnion,
+  collection,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import { useAuth } from './AuthContext';
+import { db } from '../lib/firebase';
+
+interface RoomRecord {
+  ownerUid: string;
+  inviteCode: string;
+  memberUids: string[];
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+interface MessageRecord {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  message: string;
+  createdAt?: Timestamp;
+}
 
 export const MultiplayerCollab: React.FC = () => {
-  const [roomCode] = useState<string>('DEMO-ROOM-01');
-  const [peers] = useState<PeerObserver[]>([
-    { id: '1', name: 'Demo observer 01', role: 'Principal Investigator', status: 'observing', latencyMs: 38, station: 'Local demo', avatarColor: '#38bdf8' },
-    { id: '2', name: 'Demo observer 02', role: 'Instrument Engineer', status: 'active', latencyMs: 64, station: 'Local demo', avatarColor: '#e3a23b' },
-    { id: '3', name: 'Demo observer 03', role: 'Data Scientist', status: 'active', latencyMs: 29, station: 'Local demo', avatarColor: '#2fdbc4' },
-    { id: '4', name: 'Demo observer 04', role: 'Observatory Operator', status: 'idle', latencyMs: 110, station: 'Local demo', avatarColor: '#a78bfa' },
-  ]);
+  const { user, loading: authLoading, signInWithGoogle } = useAuth();
+  const [roomId, setRoomId] = useState<string | null>(null);
+  const [room, setRoom] = useState<RoomRecord | null>(null);
+  const [messages, setMessages] = useState<MessageRecord[]>([]);
+  const [inviteInput, setInviteInput] = useState('');
+  const [messageInput, setMessageInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
-  const [logs, setLogs] = useState<ResearchLogEntry[]>([
-    { id: 'l1', timestamp: '03:15:20 UTC', author: 'Demo observer 01', category: 'Solar MHD', message: '[DEMO] Illustrative solar-flare analysis entry; not an observed or verified event.', verified: false },
-    { id: 'l2', timestamp: '03:18:04 UTC', author: 'Demo observer 03', category: 'Spectroscopy', message: '[DEMO] Example spectral note; not a measured JWST observation.', verified: false },
-    { id: 'l3', timestamp: '03:22:15 UTC', author: 'Demo observer 02', category: 'Telemetry', message: '[DEMO] Example instrument-status note; not spacecraft telemetry.', verified: false },
-  ]);
+  useEffect(() => {
+    if (!roomId || !user) {
+      setRoom(null);
+      setMessages([]);
+      return;
+    }
 
-  const [newLogMessage, setNewLogMessage] = useState<string>('');
-  const [copied, setCopied] = useState<boolean>(false);
+    const roomRef = doc(db, 'collab_rooms', roomId);
+    const stopRoom = onSnapshot(roomRef, (snapshot) => {
+      if (!snapshot.exists()) {
+        setRoom(null);
+        setError('This collaboration room no longer exists.');
+        return;
+      }
+      setRoom(snapshot.data() as RoomRecord);
+    }, (snapshotError) => setError(snapshotError.message));
 
-  const handleCopyRoom = () => {
-    navigator.clipboard.writeText(roomCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    const messageQuery = query(
+      collection(db, 'collab_rooms', roomId, 'messages'),
+      orderBy('createdAt', 'asc'),
+      limit(100)
+    );
+    const stopMessages = onSnapshot(messageQuery, (snapshot) => {
+      setMessages(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as MessageRecord)));
+    }, (snapshotError) => setError(snapshotError.message));
+
+    return () => {
+      stopRoom();
+      stopMessages();
+    };
+  }, [roomId, user]);
+
+  const isOwner = Boolean(user && room && room.ownerUid === user.uid);
+  const memberLabels = useMemo(() => (room?.memberUids || []).map((uid) => ({
+    uid,
+    label: uid === user?.uid ? 'You' : 'Observer ' + uid.slice(-5),
+  })), [room?.memberUids, user?.uid]);
+
+  const createRoom = async () => {
+    if (!user) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const roomRef = doc(collection(db, 'collab_rooms'));
+      const inviteCode = crypto.randomUUID().replace(/-/g, '').slice(0, 24).toUpperCase();
+      const inviteRef = doc(db, 'collab_invites', inviteCode);
+      const batch = writeBatch(db);
+      batch.set(roomRef, {
+        ownerUid: user.uid,
+        inviteCode,
+        memberUids: [user.uid],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(inviteRef, {
+        roomId: roomRef.id,
+        ownerUid: user.uid,
+        expiresAt: Timestamp.fromDate(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      setInviteInput(inviteCode);
+      setRoomId(roomRef.id);
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : 'Unable to create a collaboration room.');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleAddLog = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newLogMessage.trim()) return;
-
-    setLogs((prev) => [
-      ...prev,
-      {
-        id: Date.now().toString(),
-        timestamp: new Date().toISOString().slice(11, 19) + ' UTC',
-        author: 'Lead Investigator (You)',
-        category: 'Spectroscopy',
-        message: newLogMessage.trim(),
-        verified: false,
-      },
-    ]);
-    setNewLogMessage('');
+  const joinRoom = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user) return;
+    const code = inviteInput.trim().toUpperCase();
+    if (!/^[A-F0-9]{24}$/.test(code)) {
+      setError('Enter a valid 24-character room invitation code.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const inviteSnapshot = await getDoc(doc(db, 'collab_invites', code));
+      if (!inviteSnapshot.exists()) throw new Error('Invitation not found or expired.');
+      const invite = inviteSnapshot.data();
+      if (!(invite.expiresAt instanceof Timestamp) || invite.expiresAt.toMillis() <= Date.now()) {
+        throw new Error('This room invitation has expired.');
+      }
+      if (typeof invite.roomId !== 'string') throw new Error('This invitation is invalid.');
+      await updateDoc(doc(db, 'collab_rooms', invite.roomId), {
+        memberUids: arrayUnion(user.uid),
+        updatedAt: serverTimestamp(),
+      });
+      setRoomId(invite.roomId);
+    } catch (joinError) {
+      setError(joinError instanceof Error ? joinError.message : 'Unable to join this room.');
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const sendMessage = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user || !roomId || !messageInput.trim()) return;
+    const message = messageInput.trim().slice(0, 2000);
+    setBusy(true);
+    setError(null);
+    try {
+      await addDoc(collection(db, 'collab_rooms', roomId, 'messages'), {
+        authorUid: user.uid,
+        authorName: user.displayName || 'Observer',
+        message,
+        createdAt: serverTimestamp(),
+      });
+      setMessageInput('');
+    } catch (sendError) {
+      setError(sendError instanceof Error ? sendError.message : 'Unable to send the research note.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyInvite = async () => {
+    if (!room?.inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(room.inviteCode);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError('Clipboard access was blocked. Select and copy the invitation code manually.');
+    }
+  };
+
+  const leaveRoom = () => {
+    setRoomId(null);
+    setRoom(null);
+    setMessages([]);
+    setError(null);
+  };
+
+  if (authLoading) {
+    return <div className="rounded-lg border border-line bg-bg p-5 text-sm text-muted">Checking your sign-in…</div>;
+  }
+
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-3 rounded-lg border border-line bg-bg p-5">
+        <div className="flex items-center gap-2 text-sm font-bold text-fg"><Users className="h-4 w-4 text-signal" /> Secure research collaboration</div>
+        <p className="text-sm text-muted">Sign in with Google to create a private room or join an invited research team. Room notes are shared with room members through Firebase Firestore.</p>
+        <button type="button" onClick={signInWithGoogle} className="inline-flex min-h-10 items-center gap-2 rounded bg-signal px-4 py-2 text-xs font-bold text-signal-ink"><LogIn className="h-4 w-4" /> Sign in to collaborate</button>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-4 max-w-6xl mx-auto font-mono text-fg">
-      <div role="note" className="rounded border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">DEMO MODE — observer cards and starter logs are sample content stored only in this browser session. No real people, NASA/ESA/JAXA systems, remote collaboration, or verification service is connected.</div>
-      <div className="bg-bg border border-line rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-bold text-flare flex items-center gap-2 uppercase tracking-wider">
-            <Users className="w-4 h-4 text-signal" />
-            <span>Collaboration Room — Demo Mode</span>
-          </h2>
-          <p className="text-xs text-muted mt-1">
-            Local-only interface preview. No remote peers, external institutions, or shared network session are connected.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <div className="bg-surface border border-line px-3 py-1.5 rounded text-xs text-signal flex items-center gap-2">
-            <Wifi className="w-3.5 h-3.5" />
-            <span>Room: {roomCode}</span>
-          </div>
-          <button
-            type="button"
-            onClick={handleCopyRoom}
-            className="bg-raised hover:bg-raised/80 border border-line text-fg p-2 rounded transition-colors"
-            title="Copy Room Code"
-          >
-            {copied ? <CheckCircle2 className="w-4 h-4 text-signal" /> : <Copy className="w-4 h-4" />}
-          </button>
-        </div>
+    <div className="mx-auto max-w-6xl space-y-4 font-mono text-fg">
+      <div className="rounded border border-line bg-bg px-3 py-2 text-xs text-muted">
+        PRIVATE COLLABORATION · Firebase-authenticated members only · Invitation codes expire after 7 days · Maximum 100 recent notes displayed
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="bg-bg border border-line rounded-lg p-4 space-y-3">
-          <h3 className="font-bold text-xs uppercase tracking-wider text-fg flex items-center gap-2 border-b border-line pb-2">
-            <Wifi className="w-3.5 h-3.5 text-signal" />
-            <span>Sample Observers ({peers.length})</span>
-          </h3>
-
-          <div className="space-y-2">
-            {peers.map((peer) => (
-              <div key={peer.id} className="bg-surface border border-line/70 p-3 rounded flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: peer.avatarColor }}
-                  />
-                  <div className="min-w-0">
-                    <p className="font-bold text-xs text-fg truncate">{peer.name}</p>
-                    <p className="text-[11px] text-muted truncate">{peer.role} · {peer.station}</p>
-                  </div>
-                </div>
-
-                <div className="text-right shrink-0">
-                  <span className="text-[10px] text-signal block">{peer.latencyMs}ms</span>
-                  <span className="text-[10px] text-muted uppercase">{peer.status}</span>
-                </div>
+      {!roomId ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          <section className="space-y-3 rounded-lg border border-line bg-bg p-4">
+            <h2 className="flex items-center gap-2 text-sm font-bold"><Plus className="h-4 w-4 text-signal" /> Create a research room</h2>
+            <p className="text-xs text-muted">Create a private room and invite collaborators with a one-time-share invitation code.</p>
+            <button type="button" disabled={busy} onClick={createRoom} className="min-h-10 rounded bg-signal px-4 py-2 text-xs font-bold text-signal-ink disabled:opacity-50">{busy ? 'Creating…' : 'Create private room'}</button>
+          </section>
+          <section className="space-y-3 rounded-lg border border-line bg-bg p-4">
+            <h2 className="flex items-center gap-2 text-sm font-bold"><LogIn className="h-4 w-4 text-signal" /> Join a research room</h2>
+            <form onSubmit={joinRoom} className="space-y-2">
+              <label htmlFor="collab-invite" className="block text-xs text-muted">Invitation code</label>
+              <input id="collab-invite" value={inviteInput} onChange={(event) => setInviteInput(event.target.value.toUpperCase())} maxLength={24} autoComplete="off" placeholder="Paste 24-character code" className="min-h-10 w-full rounded border border-line bg-surface px-3 text-xs text-fg" />
+              <button type="submit" disabled={busy || !inviteInput.trim()} className="min-h-10 rounded border border-line px-4 py-2 text-xs font-bold text-fg disabled:opacity-50">{busy ? 'Joining…' : 'Join room'}</button>
+            </form>
+          </section>
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <section className="space-y-3 rounded-lg border border-line bg-bg p-4">
+            <div className="flex items-center gap-2 text-sm font-bold"><Wifi className="h-4 w-4 text-signal" /> Research room</div>
+            <p className="text-[11px] text-muted">Room ID: {roomId}</p>
+            {room?.inviteCode && (
+              <div className="space-y-2 rounded border border-line bg-surface p-3">
+                <p className="text-[10px] uppercase text-muted">Invitation code</p>
+                <p className="break-all text-xs font-bold tracking-wider">{room.inviteCode}</p>
+                <button type="button" onClick={copyInvite} className="inline-flex min-h-9 items-center gap-2 rounded border border-line px-3 text-xs">{copied ? <CheckCircle2 className="h-3.5 w-3.5 text-signal" /> : <Copy className="h-3.5 w-3.5" />}{copied ? 'Copied' : 'Copy invite code'}</button>
+                <p className="text-[10px] text-muted">Share privately. This invitation expires seven days after room creation.</p>
               </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="lg:col-span-2 bg-bg border border-line rounded-lg p-4 flex flex-col justify-between space-y-3">
-          <div>
-            <h3 className="font-bold text-xs uppercase tracking-wider text-fg mb-3 flex items-center gap-2 border-b border-line pb-2">
-              <FileText className="w-3.5 h-3.5 text-flare" />
-              <span>Local Demo Log</span>
-            </h3>
-
-            <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-              {logs.map((log) => (
-                <div key={log.id} className="bg-surface border border-line/70 p-3 rounded space-y-1">
-                  <div className="flex justify-between items-center text-[11px]">
-                    <span className="font-bold text-flare">{log.author}</span>
-                    <div className="flex items-center gap-2 text-muted">
-                      <span>{log.timestamp}</span>
-                      <span className="text-amber-300 flex items-center gap-1">Sample · not verified</span>
-                    </div>
-                  </div>
-                  <p className="text-xs text-fg">{log.message}</p>
-                </div>
-              ))}
+            )}
+            <div className="space-y-2 border-t border-line pt-3">
+              <p className="text-xs font-bold">Members ({memberLabels.length})</p>
+              {memberLabels.map((member) => <p key={member.uid} className="text-xs text-muted">{member.label}</p>)}
             </div>
-          </div>
+            {isOwner && <p className="text-[10px] text-muted">You created this room. The owner account controls room lifecycle.</p>}
+            <button type="button" onClick={leaveRoom} className="min-h-9 rounded border border-line px-3 text-xs text-muted hover:text-fg">Close room view</button>
+          </section>
 
-          <form onSubmit={handleAddLog} className="flex items-center gap-2 pt-2 border-t border-line">
-            <input
-              type="text"
-              placeholder="Add a local demo note (not shared)..."
-              value={newLogMessage}
-              onChange={(e) => setNewLogMessage(e.target.value)}
-              className="flex-1 bg-surface border border-line rounded px-3 py-2 text-xs text-fg focus:outline-none focus:border-signal"
-            />
-            <button
-              type="submit"
-              className="bg-signal text-signal-ink font-bold px-4 py-2 rounded text-xs flex items-center gap-1.5 hover:bg-signal/90 transition-colors"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>Add Demo Note</span>
-            </button>
-          </form>
+          <section className="flex min-h-[360px] flex-col justify-between space-y-3 rounded-lg border border-line bg-bg p-4 lg:col-span-2">
+            <div>
+              <h3 className="mb-3 flex items-center gap-2 border-b border-line pb-2 text-xs font-bold uppercase"><FileText className="h-4 w-4 text-signal" /> Shared research notes</h3>
+              <div className="max-h-[360px] space-y-2 overflow-y-auto pr-1">
+                {messages.length === 0 && <p className="text-xs text-muted">No notes yet. Add the first research update for your team.</p>}
+                {messages.map((item) => (
+                  <article key={item.id} className="space-y-1 rounded border border-line/70 bg-surface p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted">
+                      <span className="font-bold text-signal">{item.authorUid === user.uid ? 'You' : item.authorName || 'Observer'}</span>
+                      <time>{item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString() : 'Sending…'}</time>
+                    </div>
+                    <p className="whitespace-pre-wrap break-words text-xs text-fg">{item.message}</p>
+                  </article>
+                ))}
+              </div>
+            </div>
+            <form onSubmit={sendMessage} className="flex gap-2 border-t border-line pt-3">
+              <input value={messageInput} onChange={(event) => setMessageInput(event.target.value)} maxLength={2000} placeholder="Share a research note with this room…" className="min-h-10 min-w-0 flex-1 rounded border border-line bg-surface px-3 text-xs" />
+              <button type="submit" disabled={busy || !messageInput.trim()} aria-label="Send shared note" className="inline-flex min-h-10 items-center gap-2 rounded bg-signal px-3 text-xs font-bold text-signal-ink disabled:opacity-50"><Send className="h-3.5 w-3.5" /> Send</button>
+            </form>
+          </section>
         </div>
-      </div>
+      )}
+
+      {error && <p role="alert" className="rounded border border-red-500/30 bg-red-950/20 p-3 text-xs text-red-300">{error}</p>}
     </div>
   );
 };
