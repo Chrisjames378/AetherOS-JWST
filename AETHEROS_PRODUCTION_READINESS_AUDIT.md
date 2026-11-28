@@ -159,3 +159,8 @@ The JWST 4D renderer now detects low-power devices using coarse-pointer capabili
 ### Shared Gemini quota option
 
 The branch now includes `migrations/0002_ai_usage_daily.sql` and an atomic PostgreSQL upsert that reserves a request against a shared UTC-day counter for the navigator and voice scopes. Set `AI_BUDGET_STORE=postgres` only after applying the migration to the intended database. When enabled, the API fails closed with HTTP 503 if the quota store is unavailable and returns HTTP 429 when the shared limit is exhausted. Until enabled, the service retains process-local counters. This is still a request-count budget, not a guaranteed monetary cap; configure provider billing budgets and alerts separately. No migration has been applied to production.
+
+
+### Latest verification snapshot
+
+GitHub Actions run [46176230963](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46176230963) completed successfully for the application code: TypeScript check, middleware/service/database tests, and production asset build all passed. Subsequent changes were limited to Firestore rules and documentation; those rules still require Firebase Emulator validation. The Vercel status check continues to report the account build/deployment rate limit, so no fresh Preview URL or live `/api/health`/MAST smoke test is available. The working branch remains separate from `main`; no production migration, rules deployment, merge, or production deployment has been performed.
