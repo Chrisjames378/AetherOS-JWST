@@ -11,7 +11,8 @@ import { ObjectDrawer } from './components/ObjectDrawer';
 import { DSNPanel } from './components/DSNPanel';
 import { OrbitBenchPanel } from './components/OrbitBenchPanel';
 import { AnalystPanel } from './components/AnalystPanel';
-import { JWSTLiveViewfinder } from './components/JWSTLiveViewfinder';
+import { JWSTLiveViewfinder, ScienceObservationTarget, resolveObservationTarget } from './components/JWSTLiveViewfinder';
+import { Live4DTargetFeed } from './components/Live4DTargetFeed';
 import { JWSTMissionControl } from './components/JWSTMissionControl';
 import { AetherosPortalModal } from './components/AetherosPortalModal';
 import { CommercialSuiteModal } from './components/CommercialSuiteModal';
@@ -53,6 +54,15 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Camera following target
   const [followingId, setFollowingId] = useState<string | null>(null);
+  // Explicit 3D camera flight trigger
+  const [targetFlyId, setTargetFlyId] = useState<string | null>(null);
+  const [targetFlyNonce, setTargetFlyNonce] = useState<number>(0);
+  // Live 4D Imagery Target Feed & initial viewfinder target
+  const [live4DFeed, setLive4DFeed] = useState<{
+    target: ScienceObservationTarget;
+    wavelengthUm?: number;
+  } | null>(null);
+  const [viewfinderTargetId, setViewfinderTargetId] = useState<string | undefined>(undefined);
 
   // Active category toggles in 3D scene
   const [activeCategories, setActiveCategories] = useState<Record<CelestialCategory, boolean>>({
@@ -141,6 +151,15 @@ export default function App() {
   const handleSelectObject = (id: string) => {
     setSelectedId(id);
     setFollowingId(id);
+    setTargetFlyId(id);
+    setTargetFlyNonce((n) => n + 1);
+  };
+
+  const handleLaunch4DFeed = (target: ScienceObservationTarget, wavelengthUm?: number) => {
+    if (target.catalogId) {
+      handleSelectObject(target.catalogId);
+    }
+    setLive4DFeed({ target, wavelengthUm });
   };
 
   const handleToggleCategory = (cat: CelestialCategory) => {
@@ -171,6 +190,8 @@ export default function App() {
           setFollowingId(id);
         }}
         onSampleFrameMs={(ms) => setFrameMs(ms)}
+        targetFlyId={targetFlyId}
+        targetFlyNonce={targetFlyNonce}
       />
 
       {/* 2. OVERLAY UI LAYER */}
@@ -271,7 +292,14 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setActiveModal(activeModal === 'viewfinder' ? null : 'viewfinder')}
+              onClick={() => {
+                if (activeModal === 'viewfinder') {
+                  setActiveModal(null);
+                } else {
+                  setViewfinderTargetId(selectedId ? resolveObservationTarget(selectedId).id : undefined);
+                  setActiveModal('viewfinder');
+                }
+              }}
               className={`min-h-10 px-3.5 text-xs font-mono rounded transition-colors flex items-center gap-1.5 shadow-lg ${
                 activeModal === 'viewfinder'
                   ? 'bg-flare text-flare-ink font-bold'
@@ -279,7 +307,7 @@ export default function App() {
               }`}
             >
               <Camera className="w-3.5 h-3.5 animate-pulse" />
-              JWST Optics
+              JWST 4D Optics
             </button>
 
             <button
@@ -400,11 +428,24 @@ export default function App() {
               object={selectedSpec}
               currentTimeMs={currentTimeMs}
               isFollowing={followingId === selectedSpec.id}
-              onToggleFollow={() =>
-                setFollowingId(followingId === selectedSpec.id ? null : selectedSpec.id)
-              }
+              onToggleFollow={() => {
+                if (followingId === selectedSpec.id) {
+                  setFollowingId(null);
+                } else {
+                  setFollowingId(selectedSpec.id);
+                  setTargetFlyId(selectedSpec.id);
+                  setTargetFlyNonce((n) => n + 1);
+                }
+              }}
               onOpenTool={(tool) => setActiveModal(tool)}
-              onOpenViewfinder={() => setActiveModal('viewfinder')}
+              onOpenViewfinder={() => {
+                setViewfinderTargetId(resolveObservationTarget(selectedSpec.id).id);
+                setActiveModal('viewfinder');
+              }}
+              onOpen4DFeed={() => {
+                const resolved = resolveObservationTarget(selectedSpec.id);
+                handleLaunch4DFeed(resolved, resolved.defaultWavelengthUm);
+              }}
               onOpenJWSTControl={() => setActiveModal('jwst_control')}
               onClose={() => {
                 setSelectedId(null);
@@ -447,11 +488,9 @@ export default function App() {
 
       {activeModal === 'viewfinder' && (
         <JWSTLiveViewfinder
+          initialTargetId={viewfinderTargetId}
           onClose={() => setActiveModal(null)}
-          onFlyToTarget={(skyId) => {
-            handleSelectObject(skyId);
-            setActiveModal(null);
-          }}
+          onLaunch4DFeed={handleLaunch4DFeed}
         />
       )}
 
@@ -538,6 +577,25 @@ export default function App() {
 
       {activeModal === 'physics_sandbox' && (
         <PhysicsSandboxModal onClose={() => setActiveModal(null)} />
+      )}
+
+      {/* Docked Live 4D Target Imagery Feed */}
+      {live4DFeed && !activeModal && (
+        <Live4DTargetFeed
+          target={live4DFeed.target}
+          initialWavelengthUm={live4DFeed.wavelengthUm}
+          onSelectTarget={(nextTarget) => {
+            if (nextTarget.catalogId) {
+              handleSelectObject(nextTarget.catalogId);
+            }
+            setLive4DFeed({ target: nextTarget, wavelengthUm: nextTarget.defaultWavelengthUm });
+          }}
+          onExpandViewfinder={(tid) => {
+            setViewfinderTargetId(tid);
+            setActiveModal('viewfinder');
+          }}
+          onClose={() => setLive4DFeed(null)}
+        />
       )}
 
       {/* 3D attitude & Ecliptic plane orientation gimbal HUD */}

@@ -25,6 +25,7 @@ interface CosmicCanvasProps {
   onPickObject: (id: string) => void;
   onSampleFrameMs: (ms: number) => void;
   targetFlyId?: string | null;
+  targetFlyNonce?: number;
 }
 
 // Initial Sun & Solar System location computed from real-time Milky Way kinematics
@@ -774,6 +775,7 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
   onPickObject,
   onSampleFrameMs,
   targetFlyId,
+  targetFlyNonce,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -1371,7 +1373,7 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
   useEffect(() => {
     if (!targetFlyId) return;
     jumpPreset(targetFlyId);
-  }, [targetFlyId]);
+  }, [targetFlyId, targetFlyNonce]);
 
   const jumpPreset = (targetId: string) => {
     const group = bodyGroupsRef.current.get(targetId);

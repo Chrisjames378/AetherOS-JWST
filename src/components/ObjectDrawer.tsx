@@ -26,6 +26,7 @@ interface ObjectDrawerProps {
   onToggleFollow: () => void;
   onOpenTool: (tool: 'flare' | 'transit' | 'spectra' | 'lens' | 'fits') => void;
   onOpenViewfinder?: () => void;
+  onOpen4DFeed?: () => void;
   onOpenJWSTControl?: () => void;
   onClose: () => void;
 }
@@ -37,6 +38,7 @@ export const ObjectDrawer: React.FC<ObjectDrawerProps> = ({
   onToggleFollow,
   onOpenTool,
   onOpenViewfinder,
+  onOpen4DFeed,
   onOpenJWSTControl,
   onClose,
 }) => {
@@ -230,6 +232,18 @@ export const ObjectDrawer: React.FC<ObjectDrawerProps> = ({
           <Navigation className="w-3.5 h-3.5" />
           {isFollowing ? 'Following trajectory' : 'Fly to object'}
         </button>
+
+        {onOpen4DFeed && (
+          <button
+            type="button"
+            onClick={onOpen4DFeed}
+            className="min-h-10 border border-signal/60 bg-signal/15 hover:bg-signal/25 text-signal font-bold px-3.5 text-xs font-mono rounded transition-colors flex items-center gap-1.5"
+            title="Launch Docked Live 4D Imagery Feed for Target"
+          >
+            <Compass className="w-3.5 h-3.5" />
+            Live 4D Feed
+          </button>
+        )}
 
         {object.id === 'sun' && (
           <button
