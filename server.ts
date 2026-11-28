@@ -32,7 +32,7 @@ app.get('/api/health', (_req, res) => {
     integrations: {
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       postgresConfigured: Boolean(process.env.DATABASE_URL || process.env.SQL_HOST),
-      aiBudgetScope: 'process-local',
+      aiBudgetScope: getAiBudgetStatus().store,
       aiBudget: getAiBudgetStatus(),
     },
   });
