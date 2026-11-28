@@ -41,7 +41,8 @@ The existing work is a strong demonstration foundation. It must not, however, be
 ### Phase 2 — Scientific integrity
 - [x] Add a server-side MAST target resolver and public JWST observation metadata search with explicit public-data filtering and source/coordinate provenance.
 - [x] Add public-only MAST product retrieval and direct STScI download links, with rights filtering and tests.
-- [ ] Add in-browser FITS preview with file-size safeguards, metadata display, checksum verification, and rights verification.
+- [x] Add bounded public FITS header metadata preview (64 KiB range, public-rights recheck, no pixel download).
+- [ ] Add calibrated image-pixel rendering, checksum verification, and full WCS validation; header preview alone is not an image preview.
 - Use the official STScI `jwst` calibration pipeline for supported processing workflows rather than recreating calibration claims in frontend code.
 - Validate coordinate frames, units, timestamps, spectral wavelength/flux conventions, uncertainty handling, and FITS metadata.
 - Label synthetic FITS exports as synthetic and prevent them from being mistaken for observational products.
@@ -52,7 +53,8 @@ The existing work is a strong demonstration foundation. It must not, however, be
 - [x] Support `DATABASE_URL` for managed PostgreSQL deployments.
 - [x] Add process-local UTC-day request allowances for anonymous Gemini navigator/voice calls and per-response output-token caps; expose non-secret budget status through `/api/health`.
 - [ ] Add authenticated usage policy or a shared quota store, provider-side spending caps, and durable monitoring before multi-instance public launch.
-- [ ] Verify Firebase rules and PostgreSQL access with two-user isolation tests.
+- [x] Replace local collaboration mock with Firebase-authenticated Firestore rooms, expiring invitation codes, member-scoped messages, and restrictive rules in the repository.
+- [ ] Deploy Firestore rules and run Firebase Emulator/two-user isolation tests before enabling collaboration for external users.
 - [ ] Complete secret scanning and production logging review.
 
 ### Phase 4 — Production delivery
@@ -130,3 +132,11 @@ The working branch now exposes `GET /api/observations/:obsid/products`, backed b
 ### Gemini usage guardrails update
 
 The working branch now enforces configurable per-instance UTC-day request allowances for the navigator and voice endpoints (defaults: 120 requests each), retains the per-IP minute rate limits, and caps generated output at 768 tokens for navigator responses and 256 tokens for voice responses. `/api/health` exposes only process-local counts/limits. These are protective guardrails, not a provider billing cap: serverless instances can reset or multiply the counters. A shared quota store and provider-side budget/alerts are still required for enforceable global spend control.
+
+
+### Current development continuation
+
+- **FITS metadata:** A public-only product can request a bounded byte-range preview of its uncompressed FITS header. The endpoint refuses an upstream full-file response, limits the range to 64 KiB, parses a safe allowlist of scientific metadata keys, and never downloads image pixels. Actual image rendering, checksums, and complete WCS validation remain open.
+- **Collaboration:** The previous local-only mock has been replaced with authenticated Firestore room creation/join, 96-bit random invitation codes expiring after seven days, realtime room/member/message subscriptions, and member-scoped write rules. The Firestore rules are committed but have not been deployed to Firebase; collaboration must be tested in the Firebase Emulator with two users before external use.
+- **Gemini guardrails:** Navigator/voice endpoints now use configurable per-instance daily request allowances (defaults 120 each), per-IP minute limits, and output caps (768/256 tokens). This is not a global billing limit.
+- **Mobile rendering:** WebGL now detects low-power/mobile devices and starts at BALANCED LOD with a 1.25 DPR ceiling; recovery is constrained to the device's baseline tier. Hardware/device validation remains open.
