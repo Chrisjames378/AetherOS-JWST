@@ -8,7 +8,7 @@ import type { AuthRequest } from './src/middleware/auth.js';
 import { getOrCreateUser, getUserObservations, addObservation } from './src/db/users.js';
 import { navigatorRateLimit, voiceRateLimit, validateAiRequest } from './src/middleware/ai-protection.js';
 import { apiErrorHandler } from './src/middleware/api-error.js';
-import { searchPublicJwstObservations, getPublicJwstProducts } from './src/services/mast.js';
+import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview } from './src/services/mast.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -57,6 +57,17 @@ app.get('/api/observations/:obsid/products', async (req, res, next) => {
     next(error);
   }
 });
+// Preview only the first 64 KiB of a public FITS product header; never proxy image payloads.
+app.get('/api/observations/:obsid/products/:productIndex/fits-header', async (req, res, next) => {
+  try {
+    const result = await getPublicFitsHeaderPreview(req.params.obsid, req.params.productIndex);
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Initialize GoogleGenAI on server with User-Agent header for telemetry
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY || '',
