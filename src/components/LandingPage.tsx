@@ -11,7 +11,7 @@ import {
   Mail,
   BriefcaseBusiness,
 } from 'lucide-react';
-import { AETHEROS_FAQ_ITEMS } from './FAQModal';
+import { AETHEROS_FAQ_ITEMS } from '../data/faq.js';
 import { FitsPixelPreview } from './FitsPixelPreview';
 import heroJwstImg from '../assets/images/landing_hero_jwst_1795865209144.jpg';
 import milkyWayImg from '../assets/images/landing_milkyway_spiral_1795865211106.jpg';
