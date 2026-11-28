@@ -11,6 +11,8 @@ export interface PublicJwstObservation {
   proposal_pi: string | null;
   calib_level: number | null;
   dataRights: string | null;
+  s_ra: number | null;
+  s_dec: number | null;
 }
 
 export interface PublicJwstSearchResult {
@@ -62,6 +64,8 @@ function normalizeObservation(row: MastRecord): PublicJwstObservation {
     proposal_pi: textOrNull(row.proposal_pi),
     calib_level: numberOrNull(row.calib_level),
     dataRights: textOrNull(row.dataRights),
+    s_ra: numberOrNull(row.s_ra),
+    s_dec: numberOrNull(row.s_dec),
   };
 }
 
