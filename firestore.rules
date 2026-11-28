@@ -22,7 +22,7 @@ service cloud.firestore {
     }
 
     // Invitation documents can only be fetched by exact document ID (get), never listed.
-    // The 192-bit random invitation code is shared out-of-band and expires after seven days.
+    // The 96-bit random invitation code is shared out-of-band and expires after seven days.
     match /collab_invites/{inviteCode} {
       allow get: if isSignedIn() && request.time < resource.data.expiresAt;
       allow list: if false;
