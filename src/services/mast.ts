@@ -168,3 +168,54 @@ export async function searchPublicJwstObservations(
     observations,
   };
 }
+
+export interface PublicJwstProduct {
+  dataURI: string;
+  productFilename: string;
+  productType: string | null;
+  productSubGroupDescription: string | null;
+  calib_level: number | null;
+  dataRights: 'PUBLIC';
+  size: number | null;
+}
+
+export interface PublicJwstProductsResult {
+  source: 'MAST / Space Telescope Science Institute';
+  queriedAt: string;
+  obsid: number;
+  count: number;
+  products: PublicJwstProduct[];
+}
+
+/** Return only product rows explicitly marked PUBLIC. Files remain hosted by MAST. */
+export async function getPublicJwstProducts(
+  obsidInput: unknown,
+  fetcher: typeof fetch = fetch
+): Promise<PublicJwstProductsResult> {
+  const raw = typeof obsidInput === 'string' ? obsidInput.trim() : String(obsidInput ?? '');
+  if (!/^\d{1,15}$/.test(raw) || Number(raw) <= 0 || !Number.isSafeInteger(Number(raw))) {
+    throw new MastSearchError('A valid MAST observation ID is required.', 400);
+  }
+  const obsid = Number(raw);
+  const response = await mastRequest({
+    service: 'Mast.Caom.Products',
+    params: { obsid },
+    format: 'json',
+    timeout: 20,
+  }, fetcher);
+  const rows = Array.isArray(response.data) ? response.data as MastRecord[] : [];
+  const products = rows
+    .filter((row) => String(row.dataRights || '').toUpperCase() === 'PUBLIC')
+    .filter((row) => typeof row.dataURI === 'string' && row.dataURI.length > 0)
+    .slice(0, 100)
+    .map((row): PublicJwstProduct => ({
+      dataURI: String(row.dataURI),
+      productFilename: textOrNull(row.productFilename) || 'MAST product',
+      productType: textOrNull(row.productType),
+      productSubGroupDescription: textOrNull(row.productSubGroupDescription),
+      calib_level: numberOrNull(row.calib_level),
+      dataRights: 'PUBLIC',
+      size: numberOrNull(row.size),
+    }));
+  return { source: 'MAST / Space Telescope Science Institute', queriedAt: new Date().toISOString(), obsid, count: products.length, products };
+}
