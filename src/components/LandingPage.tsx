@@ -302,6 +302,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       setMastProductsLoading(null);
     }
   };
+  const loadFitsHeader = async (obsid: number | string | null, productIndex: number) => {
+    if (obsid === null) return;
+    const key = String(obsid) + ':' + productIndex;
+    setFitsHeaderLoading(key);
+    setFitsHeaderError(null);
+    try {
+      const response = await fetch('/api/observations/' + encodeURIComponent(String(obsid)) + '/products/' + productIndex + '/fits-header');
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Unable to preview FITS header.');
+      setFitsHeaderPreviews((current) => ({ ...current, [key]: payload as FitsHeaderPayload }));
+    } catch (error) {
+      setFitsHeaderError(error instanceof Error ? error.message : 'Unable to preview FITS header.');
+    } finally {
+      setFitsHeaderLoading(null);
+    }
+  };
   return (
     <div className="fixed inset-0 overflow-y-auto overflow-x-hidden bg-bg text-fg font-sans selection:bg-flare/30 selection:text-fg">
       {/* 1. 3-ZONE TOP BAR CONTRACT */}
