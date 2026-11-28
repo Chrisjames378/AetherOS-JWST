@@ -50,6 +50,13 @@ jobs:
         run: bun run lint
       - name: Run automated tests
         run: bun run test
+      - name: Set up Java 21 for Firestore Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test Firestore security rules in the Emulator
+        run: bunx firebase-tools emulators:exec --only firestore --project demo-aetheros-jwst "bun run test:firestore"
       - name: Build production assets
         run: bun run build
       - name: Smoke-test production server and health endpoint
