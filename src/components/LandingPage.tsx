@@ -1017,6 +1017,49 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </a>
               </div>
 
+              {mastSearchResults.observations.some((observation) => observation.s_ra !== null && observation.s_dec !== null) && (
+                <section className="rounded-lg border border-line bg-surface p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-fg">Public JWST observation field</h3>
+                      <p className="mt-1 text-[10px] text-muted">MAST sky coordinates · approximate tangent-plane projection · {mastSearchResults.radiusArcsec} arcsec search radius</p>
+                    </div>
+                    <span className="text-[10px] font-mono text-signal">{mastSearchResults.canonicalName}</span>
+                  </div>
+                  <div className="flex flex-col items-center gap-2 sm:flex-row sm:items-center">
+                    <svg viewBox="0 0 100 100" role="img" aria-label="Sky field plot of public JWST observation positions around the resolved target coordinates" className="h-52 w-52 max-w-full rounded-full border border-line bg-bg">
+                      <circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" strokeOpacity=".25" strokeDasharray="2 2" />
+                      <circle cx="50" cy="50" r="30" fill="none" stroke="currentColor" strokeOpacity=".12" />
+                      <line x1="5" y1="50" x2="95" y2="50" stroke="currentColor" strokeOpacity=".15" />
+                      <line x1="50" y1="5" x2="50" y2="95" stroke="currentColor" strokeOpacity=".15" />
+                      {mastSearchResults.observations.map((observation, index) => {
+                        if (observation.s_ra === null || observation.s_dec === null) return null;
+                        const point = projectMastObservation(
+                          observation.s_ra,
+                          observation.s_dec,
+                          mastSearchResults.coordinates.raDeg,
+                          mastSearchResults.coordinates.decDeg,
+                          mastSearchResults.radiusArcsec
+                        );
+                        if (point.x < 4 || point.x > 96 || point.y < 4 || point.y > 96) return null;
+                        return (
+                          <circle key={String(observation.obsid ?? index)} cx={point.x} cy={point.y} r="2.1" fill="#38bdf8" stroke="#e0f2fe" strokeWidth=".6">
+                            <title>{observation.obs_id || 'MAST observation ' + String(observation.obsid ?? index)}</title>
+                          </circle>
+                        );
+                      })}
+                      <circle cx="50" cy="50" r="2.5" fill="#fbbf24" stroke="#fff7ed" strokeWidth=".7" />
+                    </svg>
+                    <div className="space-y-2 text-[11px] text-muted">
+                      <p><span className="mr-2 inline-block h-2 w-2 rounded-full bg-amber-400" />Resolved target centre</p>
+                      <p><span className="mr-2 inline-block h-2 w-2 rounded-full bg-sky-400" />Public JWST observation position</p>
+                      <p>Centre: RA {mastSearchResults.coordinates.raDeg.toFixed(6)}°, Dec {mastSearchResults.coordinates.decDeg.toFixed(6)}°</p>
+                      <p>Positions are archive metadata, not detector pixels or telescope pointing telemetry.</p>
+                    </div>
+                  </div>
+                </section>
+              )}
+
               {mastSearchResults.observations.length === 0 ? (
                 <p className="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted">
                   No observations explicitly marked PUBLIC were returned within this search radius.
