@@ -1,0 +1,11 @@
+title = "AetherOS-JWST secret scanning"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Firebase Web API keys are public client identifiers, not authentication credentials. Keep this key restricted to the required Firebase APIs and enforce Firebase App Check."
+condition = "AND"
+paths = ['''firebase-applet-config\.json$''']
+regexes = ['''AIza[0-9A-Za-z_-]{35}''']
+rules = ["gcp-api-key"]
