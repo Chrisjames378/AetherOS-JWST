@@ -1448,7 +1448,12 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
       renderer.render(scene, camera);
     };
 
-    renderer.setAnimationLoop(animate);
+    const handleVisibilityChange = () => {
+      if (document.hidden && !renderer.xr.isPresenting) renderer.setAnimationLoop(null);
+      else renderer.setAnimationLoop(animate);
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    handleVisibilityChange();
 
     return () => {
       renderer.setAnimationLoop(null);
@@ -1460,6 +1465,7 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
       controller0.removeEventListener('selectstart', handleVRSelectStart as any);
       controller1.removeEventListener('selectstart', handleVRSelectStart as any);
       window.removeEventListener('resize', handleResize);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       renderer.domElement.removeEventListener('click', handleCanvasClick);
       scene.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
