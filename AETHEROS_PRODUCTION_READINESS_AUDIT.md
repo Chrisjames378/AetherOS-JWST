@@ -40,7 +40,8 @@ The existing work is a strong demonstration foundation. It must not, however, be
 
 ### Phase 2 — Scientific integrity
 - [x] Add a server-side MAST target resolver and public JWST observation metadata search with explicit public-data filtering and source/coordinate provenance.
-- [ ] Add archive product retrieval and FITS preview/download with checksum, metadata, and rights verification.
+- [x] Add public-only MAST product retrieval and direct STScI download links, with rights filtering and tests.
+- [ ] Add in-browser FITS preview with file-size safeguards, metadata display, checksum verification, and rights verification.
 - Use the official STScI `jwst` calibration pipeline for supported processing workflows rather than recreating calibration claims in frontend code.
 - Validate coordinate frames, units, timestamps, spectral wavelength/flux conventions, uncertainty handling, and FITS metadata.
 - Label synthetic FITS exports as synthetic and prevent them from being mistaken for observational products.
@@ -115,3 +116,8 @@ No production launch or external technical claim should be marked complete until
 
 ---
 This document records initial findings only. Items not inspected or tested must remain marked **not yet verified**, not assumed secure or complete.
+
+
+### Public product retrieval update
+
+The working branch now exposes `GET /api/observations/:obsid/products`, backed by `Mast.Caom.Products`. The service validates numeric observation IDs, returns only product rows explicitly marked `dataRights: PUBLIC`, and requires a product `dataURI`. The landing page lists those public products and links to the official STScI MAST download endpoint; AetherOS does not proxy or retain downloaded files. Automated tests cover public-only filtering, missing rights/URI metadata, and malformed observation IDs. Browser-side FITS preview and checksum verification remain unimplemented and must not be claimed as complete.
