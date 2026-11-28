@@ -187,7 +187,7 @@ test('returns a bounded grayscale preview from a public SCI image extension', as
       }] });
     }
     const range = new Headers(init?.headers).get('range') || '';
-    const match = /^bytes=(\\d+)-(\\d+)$/.exec(range);
+    const match = /^bytes=(\d+)-(\d+)$/.exec(range);
     assert.ok(match, 'a bounded Range header must be sent');
     const start = Number(match[1]);
     const requestedEnd = Number(match[2]);
