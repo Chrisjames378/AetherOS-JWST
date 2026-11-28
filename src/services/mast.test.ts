@@ -128,3 +128,18 @@ test('refuses full-file responses instead of downloading an unbounded FITS file'
   };
   await assert.rejects(() => getPublicFitsHeaderPreview('12345', '0', fetcher), /bounded range request/);
 });
+test('rejects a MAST byte range that exceeds the 64 KiB FITS preview ceiling', async () => {
+  let calls = 0;
+  const fetcher: typeof fetch = async () => {
+    calls += 1;
+    if (calls === 1) return jsonResponse({ data: [{ dataRights: 'PUBLIC', dataURI: 'mast:JWST/product1', productFilename: 'jw01234_x1.fits' }] });
+    return new Response(new Uint8Array(1), {
+      status: 206,
+      headers: { 'Content-Range': 'bytes 0-65536/100000' },
+    });
+  };
+  await assert.rejects(
+    () => getPublicFitsHeaderPreview('12345', '0', fetcher),
+    (error: unknown) => error instanceof MastSearchError && /outside the preview limit/.test(error.message)
+  );
+});
