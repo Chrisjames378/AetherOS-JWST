@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { searchPublicJwstObservations, getPublicJwstProducts, MastSearchError } from './mast.ts';
+import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview, MastSearchError } from './mast.ts';
 
 function jsonResponse(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -95,4 +95,32 @@ test('rejects malformed MAST observation IDs before making a request', async () 
   await assert.rejects(() => getPublicJwstProducts('../123', fetcher), MastSearchError);
   await assert.rejects(() => getPublicJwstProducts('0', fetcher), MastSearchError);
   assert.equal(calls, 0);
+});
+
+test('fetches a bounded FITS header only after verifying the product is public', async () => {
+  let calls = 0;
+  const header = new Uint8Array(2880);
+  const cards = ["SIMPLE  =                    T", "BITPIX  =                  -32", "NAXIS   =                    2", "NAXIS1  =                 1024", "NAXIS2  =                  512", "TELESCOP= 'JWST'", 'END'];
+  cards.forEach((card, index) => header.set(new TextEncoder().encode(card.padEnd(80)), index * 80));
+  const fetcher: typeof fetch = async (input, init) => {
+    calls += 1;
+    if (calls === 1) return jsonResponse({ data: [{ dataRights: 'PUBLIC', dataURI: 'mast:JWST/product1', productFilename: 'jw01234_x1.fits', productType: 'SCIENCE', productSubGroupDescription: 'X1D', calib_level: 3, size: 2880 }] });
+    assert.match(String(input), /^https:\/\/mast\\.stsci\\.edu\\/api\\/v0\\.1\\/Download\\/file\\?/);
+    assert.equal(new Headers(init?.headers).get('range'), 'bytes=0-65535');
+    return new Response(header, { status: 206, headers: { 'Content-Range': 'bytes 0-2879/2880' } });
+  };
+  const result = await getPublicFitsHeaderPreview('12345', '0', fetcher);
+  assert.equal(result.dataRights, 'PUBLIC');
+  assert.equal(result.preview.metadata.TELESCOP, 'JWST');
+  assert.equal(calls, 2);
+});
+
+test('refuses full-file responses instead of downloading an unbounded FITS file', async () => {
+  let calls = 0;
+  const fetcher: typeof fetch = async () => {
+    calls += 1;
+    if (calls === 1) return jsonResponse({ data: [{ dataRights: 'PUBLIC', dataURI: 'mast:JWST/product1', productFilename: 'jw01234_x1.fits' }] });
+    return new Response(new Uint8Array(10), { status: 200 });
+  };
+  await assert.rejects(() => getPublicFitsHeaderPreview('12345', '0', fetcher), /bounded range request/);
 });
