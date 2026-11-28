@@ -12,6 +12,7 @@ import {
   BriefcaseBusiness,
 } from 'lucide-react';
 import { AETHEROS_FAQ_ITEMS } from './FAQModal';
+import { FitsPixelPreview } from './FitsPixelPreview';
 import heroJwstImg from '../assets/images/landing_hero_jwst_1795865209144.jpg';
 import milkyWayImg from '../assets/images/landing_milkyway_spiral_1795865211106.jpg';
 import voyagerImg from '../assets/images/landing_voyager_interstellar_1795865212031.jpg';
@@ -223,6 +224,20 @@ interface FitsHeaderPayload {
   dataRights: 'PUBLIC';
   preview: { cards: Array<{ key: string; value: string | number | boolean }>; metadata: Record<string, string | number | boolean>; bytesRead: number; truncated: boolean };
 }
+interface FitsImagePayload {
+  source: string;
+  obsid: number;
+  productFilename: string;
+  dataRights: 'PUBLIC';
+  displayNotice: string;
+  image: {
+    width: number; height: number; previewWidth: number; previewHeight: number;
+    bitpix: number; bunit: string | null; extensionName: string | null;
+    minimum: number; maximum: number; stretch: string;
+    grayscaleBase64: string; bytesRead: number;
+    wcs: Record<string, string | number | boolean>;
+  };
+}
 
 interface MastProductsPayload {
   source: string;
@@ -279,6 +294,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [fitsHeaderPreviews, setFitsHeaderPreviews] = useState<Record<string, FitsHeaderPayload>>({});
   const [fitsHeaderLoading, setFitsHeaderLoading] = useState<string | null>(null);
   const [fitsHeaderError, setFitsHeaderError] = useState<string | null>(null);
+  const [fitsImagePreviews, setFitsImagePreviews] = useState<Record<string, FitsImagePayload>>({});
+  const [fitsImageLoading, setFitsImageLoading] = useState<string | null>(null);
+  const [fitsImageError, setFitsImageError] = useState<string | null>(null);
 
 
   const visibleSites =
@@ -333,6 +351,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       setFitsHeaderError(error instanceof Error ? error.message : 'Unable to preview FITS header.');
     } finally {
       setFitsHeaderLoading(null);
+    }
+  };
+  const loadFitsImagePreview = async (obsid: number | string | null, productIndex: number) => {
+    if (obsid === null) return;
+    const key = String(obsid) + ':' + productIndex;
+    setFitsImageLoading(key);
+    setFitsImageError(null);
+    try {
+      const response = await fetch('/api/observations/' + encodeURIComponent(String(obsid)) + '/products/' + productIndex + '/fits-image-preview');
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Unable to render FITS image pixels.');
+      setFitsImagePreviews((current) => ({ ...current, [key]: payload as FitsImagePayload }));
+    } catch (error) {
+      setFitsImageError(error instanceof Error ? error.message : 'Unable to render FITS image pixels.');
+    } finally {
+      setFitsImageLoading(null);
     }
   };
   return (
@@ -1116,12 +1150,31 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                               </div>
                               <div className="flex shrink-0 flex-wrap items-center gap-3">
                                 {product.productFilename.toLowerCase().endsWith('.fits') && (
-                                  <button type="button" onClick={() => loadFitsHeader(observation.obsid, productIndex)} disabled={fitsHeaderLoading === String(observation.obsid) + ':' + productIndex} className="font-semibold text-signal hover:underline disabled:opacity-50">
-                                    {fitsHeaderLoading === String(observation.obsid) + ':' + productIndex ? 'Reading header…' : 'Preview FITS header'}
-                                  </button>
+                                  <>
+                                    <button type="button" onClick={() => loadFitsHeader(observation.obsid, productIndex)} disabled={fitsHeaderLoading === String(observation.obsid) + ':' + productIndex} className="font-semibold text-signal hover:underline disabled:opacity-50">
+                                      {fitsHeaderLoading === String(observation.obsid) + ':' + productIndex ? 'Reading header…' : 'Preview FITS header'}
+                                    </button>
+                                    <button type="button" onClick={() => loadFitsImagePreview(observation.obsid, productIndex)} disabled={fitsImageLoading === String(observation.obsid) + ':' + productIndex} className="font-semibold text-signal hover:underline disabled:opacity-50">
+                                      {fitsImageLoading === String(observation.obsid) + ':' + productIndex ? 'Rendering pixels…' : 'Preview image pixels'}
+                                    </button>
+                                  </>
                                 )}
                                 <a href={'https://mast.stsci.edu/api/v0.1/Download/file?uri=' + encodeURIComponent(product.dataURI)} target="_blank" rel="noopener noreferrer" className="font-semibold text-signal hover:underline">Download ↗</a>
                               </div>
+                              {fitsImagePreviews[String(observation.obsid) + ':' + productIndex] && (
+                                <div className="mt-2 w-full rounded-md border border-line bg-bg/60 p-3">
+                                  <p className="text-[11px] font-semibold text-fg">Real MAST FITS image pixels · {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].productFilename}</p>
+                                  <FitsPixelPreview
+                                    preview={fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image}
+                                    alt={fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.extensionName || 'FITS image extension'}
+                                  />
+                                  <p className="mt-2 text-[10px] text-muted">
+                                    {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.width.toLocaleString()} × {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.height.toLocaleString()} source pixels · {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.bitpix} BITPIX · {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.bunit || 'units unspecified'} · {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.bytesRead.toLocaleString()} bytes read
+                                  </p>
+                                  <p className="mt-1 text-[10px] text-muted">{fitsImagePreviews[String(observation.obsid) + ':' + productIndex].displayNotice}</p>
+                                </div>
+                              )}
+                              {fitsImageError && <p role="alert" className="mt-2 text-[11px] text-amber-500">{fitsImageError}</p>}
                               {fitsHeaderPreviews[String(observation.obsid) + ':' + productIndex] && (
                                 <div className="mt-2 w-full rounded-md border border-line bg-bg/60 p-3">
                                   <p className="mb-2 text-[11px] font-semibold text-fg">FITS header metadata · {fitsHeaderPreviews[String(observation.obsid) + ':' + productIndex].productFilename}</p>
@@ -1133,7 +1186,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                                       </div>
                                     ))}
                                   </dl>
-                                  <p className="mt-2 text-[10px] text-muted">Bounded header-only read ({fitsHeaderPreviews[String(observation.obsid) + ':' + productIndex].preview.bytesRead.toLocaleString()} bytes). Image pixels are not loaded or processed. Confirm calibration and WCS before scientific interpretation.</p>
+                                  <p className="mt-2 text-[10px] text-muted">Bounded header-only read ({fitsHeaderPreviews[String(observation.obsid) + ':' + productIndex].preview.bytesRead.toLocaleString()} bytes). Header metadata only. Pixel preview is available separately; confirm calibration and WCS before scientific interpretation.</p>
                                 </div>
                               )}
                             </div>
