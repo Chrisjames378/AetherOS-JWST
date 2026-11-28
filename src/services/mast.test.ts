@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview, MastSearchError } from './mast.ts';
+import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview, getPublicFitsImagePreview, MastSearchError } from './mast.ts';
 
 function jsonResponse(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -142,4 +142,71 @@ test('rejects a MAST byte range that exceeds the 64 KiB FITS preview ceiling', a
     () => getPublicFitsHeaderPreview('12345', '0', fetcher),
     (error: unknown) => error instanceof MastSearchError && /outside the preview limit/.test(error.message)
   );
+});
+
+test('returns a bounded grayscale preview from a public SCI image extension', async () => {
+  const file = new Uint8Array(8640);
+  const writeHeader = (offset: number, cards: string[]) => {
+    const block = new Uint8Array(2880);
+    cards.forEach((card, index) => block.set(new TextEncoder().encode(card.padEnd(80, ' ')), index * 80));
+    file.set(block, offset);
+  };
+  writeHeader(0, [
+    'SIMPLE  =                    T',
+    'BITPIX  =                    8',
+    'NAXIS   =                    0',
+    'EXTEND  =                    T',
+    'END',
+  ]);
+  writeHeader(2880, [
+    "XTENSION= 'IMAGE   '",
+    'BITPIX  =                   16',
+    'NAXIS   =                    2',
+    'NAXIS1  =                    2',
+    'NAXIS2  =                    2',
+    'PCOUNT  =                    0',
+    'GCOUNT  =                    1',
+    "EXTNAME = 'SCI     '",
+    "BUNIT   = 'MJy/sr  '",
+    'END',
+  ]);
+  file.set(new Uint8Array([0, 0, 0, 1, 0, 2, 0, 3]), 5760);
+
+  let calls = 0;
+  const fetcher: typeof fetch = async (input, init) => {
+    calls += 1;
+    if (init?.body) {
+      return jsonResponse({ data: [{
+        dataRights: 'PUBLIC',
+        dataURI: 'mast:JWST/science-product',
+        productFilename: 'jw01234_nircam_science.fits',
+        productType: 'SCIENCE',
+        productSubGroupDescription: 'CAL',
+        calib_level: 2,
+        size: file.byteLength,
+      }] });
+    }
+    const range = new Headers(init?.headers).get('range') || '';
+    const match = /^bytes=(\\d+)-(\\d+)$/.exec(range);
+    assert.ok(match, 'a bounded Range header must be sent');
+    const start = Number(match[1]);
+    const requestedEnd = Number(match[2]);
+    const end = Math.min(requestedEnd, file.byteLength - 1);
+    const bytes = file.slice(start, end + 1);
+    return new Response(bytes, {
+      status: 206,
+      headers: { 'Content-Range': `bytes ${start}-${end}/${file.byteLength}` },
+    });
+  };
+
+  const result = await getPublicFitsImagePreview('12345', '0', fetcher);
+  assert.equal(calls, 4);
+  assert.equal(result.dataRights, 'PUBLIC');
+  assert.equal(result.image.extensionName, 'SCI');
+  assert.equal(result.image.width, 2);
+  assert.equal(result.image.height, 2);
+  assert.equal(result.image.minimum, 0);
+  assert.equal(result.image.maximum, 3);
+  assert.deepEqual(Array.from(Buffer.from(result.image.grayscaleBase64, 'base64')), [0, 85, 170, 255]);
+  assert.match(result.displayNotice, /not calibrated scientific analysis/);
 });
