@@ -24,7 +24,7 @@ export function createDailyBudgetLimiter(
     const today = utcDay(now());
     if (state.day !== today) state = { day: today, count: 0 };
     res.setHeader('X-AI-Budget-Limit', String(limit));
-    res.setHeader('X-AI-Budget-Remaining', String(Math.max(0, limit - state.count)));
+    if (!sharedReservation) res.setHeader('X-AI-Budget-Remaining', String(Math.max(0, limit - state.count)));
     res.setHeader('X-AI-Budget-Window', sharedReservation ? 'UTC-day-postgres' : 'UTC-day-process-local');
 
     if (sharedReservation) {
@@ -35,10 +35,11 @@ export function createDailyBudgetLimiter(
         return res.status(503).json({ error: 'The shared AI usage budget is temporarily unavailable. AI requests are paused to protect the service.' });
       }
       if (!allowed) {
+        const retryAfter = Math.max(1, Math.ceil((Date.parse(today + 'T23:59:59Z') - now()) / 1000));
+        res.setHeader('Retry-After', String(retryAfter));
         return res.status(429).json({ error: 'This AetherOS AI service has reached its daily request allowance. Please try again tomorrow.' });
       }
       state.count += 1;
-      res.setHeader('X-AI-Budget-Remaining', String(Math.max(0, limit - state.count)));
       return next();
     }
 
@@ -51,7 +52,7 @@ export function createDailyBudgetLimiter(
     res.setHeader('X-AI-Budget-Remaining', String(Math.max(0, limit - state.count)));
     return next();
   };
-  return { middleware, snapshot: () => ({ limit, count: state.count, day: state.day, scope: sharedReservation ? 'postgres-shared' as const : 'process-local' as const }) };
+  return { middleware, snapshot: () => ({ limit, count: state.count, day: state.day, scope: sharedReservation ? 'postgres-shared' as const : 'process-local' as const, countScope: 'instance-observed' as const }) };
 }
 
 const usePostgresBudget = process.env.AI_BUDGET_STORE === 'postgres';
