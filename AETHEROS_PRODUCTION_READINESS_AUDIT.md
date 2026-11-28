@@ -188,3 +188,14 @@ GitHub Actions run [46176230963](https://github.com/Chrisjames378/AetherOS-JWST/
 - Latest complete CI run [46178797127](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46178797127) passed all checks, including TypeScript, 40 automated tests, Firebase Emulator rules tests, production build/server smoke tests, Trivy, and Gitleaks.
 
 **Still required:** test this endpoint against real live public MAST FITS products; add FITS checksum and comprehensive WCS validation; build spectral visualisation; complete disposable PostgreSQL integration, device profiling, Vercel Preview acceptance, and Firebase key restrictions/App Check verification. This preview is not research-grade analysis.
+
+
+## Vercel runtime diagnosis and fix — 29 November 2026
+
+- Inspected the correct linked Vercel project, `aetheros-jwst` (Express), rather than the separate `aether-os-jwst` Vite project.
+- The latest known READY preview deployment (`dpl_3ff1ojRvG7LwedKhurNdgLz3wHBY`, commit `c3674c2`) returned HTTP 500 for both `/` and `/api/health`. Vercel runtime logs identified `SyntaxError: Unexpected token 'export'` while the CommonJS function wrapper loaded `astronomy-engine/esm/astronomy.js`.
+- Changed the server to use Node's `createRequire()` for the package's explicit CommonJS export while retaining its TypeScript type declarations. Added a CI assertion that loads `SearchGlobalSolarEclipse` and `NextLunarEclipse` from that exact runtime entry.
+- Latest complete CI run [46179314516](https://github.com/Chrisjames378/AetherOS-JWST/actions/runs/46179314516) passed TypeScript, CommonJS entry verification, tests, Firestore Emulator rules, build, server startup/health smoke tests, Trivy, and Gitleaks.
+- Separated FAQ content into a lightweight data module so LandingPage no longer statically imports the lazily loaded FAQ modal.
+
+**Deployment blocker:** Vercel rejected a fresh Preview deployment with HTTP 402 `api-deployments-free-per-day` (more than 100 deployments in the current 24-hour period; retry after 86,400 seconds). No CLI fallback could be used because no local checkout/CLI credentials were available. No new deployment was created, and no production deployment or setting change was attempted. The existing preview remains broken until the corrected commit can be deployed and live-tested.
