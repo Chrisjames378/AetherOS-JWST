@@ -252,7 +252,7 @@ export async function getPublicFitsHeaderPreview(
   let response: Response;
   try {
     response = await fetcher(downloadUrl, {
-      headers: { Range: \`bytes=0-\${FITS_HEADER_PREVIEW_LIMIT_BYTES - 1}\`, Accept: 'application/fits, application/octet-stream' },
+      headers: { Range: 'bytes=0-' + (FITS_HEADER_PREVIEW_LIMIT_BYTES - 1), Accept: 'application/fits, application/octet-stream' },
       signal: AbortSignal.timeout(15000),
     });
   } catch {
