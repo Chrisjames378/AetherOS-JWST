@@ -225,6 +225,7 @@ export async function getPublicJwstProducts(
 }
 
 import { parseFitsHeader, FITS_HEADER_PREVIEW_LIMIT_BYTES } from './fits.js';
+import { readResponseBytesBounded } from './bounded-response.js';
 
 export interface PublicFitsHeaderResult {
   source: 'MAST / Space Telescope Science Institute';
@@ -266,12 +267,24 @@ export async function getPublicFitsHeaderPreview(
     throw new MastSearchError('MAST did not honour the bounded range request; the full FITS file was not downloaded.', 502);
   }
   const contentRange = response.headers.get('content-range') || '';
-  if (!/^bytes 0-\d+\/\d+$/i.test(contentRange)) {
+  const rangeMatch = /^bytes 0-(\d+)\/(\d+)$/i.exec(contentRange);
+  if (!rangeMatch) {
     throw new MastSearchError('MAST returned an invalid FITS byte range.', 502);
   }
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength === 0 || buffer.byteLength > FITS_HEADER_PREVIEW_LIMIT_BYTES) {
+  const rangeEnd = Number(rangeMatch[1]);
+  const fileSize = Number(rangeMatch[2]);
+  if (!Number.isSafeInteger(rangeEnd) || !Number.isSafeInteger(fileSize) ||
+      rangeEnd >= FITS_HEADER_PREVIEW_LIMIT_BYTES || fileSize <= rangeEnd) {
+    throw new MastSearchError('MAST returned a FITS byte range outside the preview limit.', 502);
+  }
+  let buffer: Uint8Array;
+  try {
+    buffer = await readResponseBytesBounded(response, FITS_HEADER_PREVIEW_LIMIT_BYTES);
+  } catch {
     throw new MastSearchError('MAST returned an oversized FITS header response.', 502);
+  }
+  if (buffer.byteLength === 0) {
+    throw new MastSearchError('MAST returned an empty FITS header response.', 502);
   }
   try {
     return {
