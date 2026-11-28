@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { searchPublicJwstObservations, MastSearchError } from './mast.ts';
+import { searchPublicJwstObservations, getPublicJwstProducts, MastSearchError } from './mast.ts';
 
 function jsonResponse(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -66,4 +66,33 @@ test('does not expose an upstream MAST error body', async () => {
     () => searchPublicJwstObservations('M31', fetcher),
     (error: unknown) => error instanceof MastSearchError && error.statusCode === 502
   );
+});
+
+test('returns only explicitly public MAST products for a valid observation ID', async () => {
+  const fetcher: typeof fetch = async (_input, init) => {
+    const body = new URLSearchParams(String(init?.body));
+    const request = JSON.parse(body.get('request') || '{}');
+    assert.equal(request.service, 'Mast.Caom.Products');
+    assert.equal(request.params.obsid, 12345);
+    return jsonResponse({ data: [
+      { dataRights: 'PUBLIC', dataURI: 'mast:JWST/product1', productFilename: 'jw01234_x1.fits', productType: 'SCIENCE', productSubGroupDescription: 'X1D', calib_level: 3, size: 2048 },
+      { dataRights: 'EXCLUSIVE', dataURI: 'mast:JWST/private.fits', productFilename: 'private.fits' },
+      { dataRights: null, dataURI: 'mast:JWST/unknown.fits', productFilename: 'unknown.fits' },
+      { dataRights: 'PUBLIC', productFilename: 'missing-uri.fits' },
+    ] });
+  };
+  const result = await getPublicJwstProducts('12345', fetcher);
+  assert.equal(result.obsid, 12345);
+  assert.equal(result.count, 1);
+  assert.equal(result.products[0].productFilename, 'jw01234_x1.fits');
+  assert.equal(result.products[0].dataRights, 'PUBLIC');
+  assert.equal(result.products.some((p) => p.productFilename === 'private.fits'), false);
+});
+
+test('rejects malformed MAST observation IDs before making a request', async () => {
+  let calls = 0;
+  const fetcher: typeof fetch = async () => { calls += 1; return jsonResponse({ data: [] }); };
+  await assert.rejects(() => getPublicJwstProducts('../123', fetcher), MastSearchError);
+  await assert.rejects(() => getPublicJwstProducts('0', fetcher), MastSearchError);
+  assert.equal(calls, 0);
 });
