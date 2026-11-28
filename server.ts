@@ -8,7 +8,7 @@ import type { AuthRequest } from './src/middleware/auth.js';
 import { getOrCreateUser, getUserObservations, addObservation } from './src/db/users.js';
 import { navigatorRateLimit, voiceRateLimit, validateAiRequest } from './src/middleware/ai-protection.js';
 import { apiErrorHandler } from './src/middleware/api-error.js';
-import { searchPublicJwstObservations } from './src/services/mast.js';
+import { searchPublicJwstObservations, getPublicJwstProducts } from './src/services/mast.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,6 +47,16 @@ app.get('/api/observations/search', async (req, res, next) => {
 });
 
 
+// Retrieve only explicitly public products for one MAST observation.
+app.get('/api/observations/:obsid/products', async (req, res, next) => {
+  try {
+    const result = await getPublicJwstProducts(req.params.obsid);
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
 // Initialize GoogleGenAI on server with User-Agent header for telemetry
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY || '',
