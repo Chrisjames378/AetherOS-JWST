@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { FunctionDeclaration, GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { createRequire } from 'node:module';
+import type * as AstronomyTypes from 'astronomy-engine';
 import { requireAuth } from './src/middleware/auth.js';
 import type { AuthRequest } from './src/middleware/auth.js';
 import { getOrCreateUser, getUserObservations, addObservation } from './src/db/users.js';
@@ -563,7 +564,7 @@ app.get('/api/space/upcoming-events', async (_req, res) => {
     }
 
     // C. Planetary Oppositions & Tight Conjunctions / Multi-Planet Alignments
-    const oppositionTargets: Array<{ body: Astronomy.Body; id: string; name: string }> = [
+    const oppositionTargets: Array<{ body: AstronomyTypes.Body; id: string; name: string }> = [
       { body: Astronomy.Body.Mars, id: 'mars', name: 'Mars' },
       { body: Astronomy.Body.Jupiter, id: 'jupiter', name: 'Jupiter' },
       { body: Astronomy.Body.Saturn, id: 'saturn', name: 'Saturn' },
@@ -588,7 +589,7 @@ app.get('/api/space/upcoming-events', async (_req, res) => {
       });
     }
 
-    const alignBodies: Array<{ body: Astronomy.Body; id: string; name: string }> = [
+    const alignBodies: Array<{ body: AstronomyTypes.Body; id: string; name: string }> = [
       { body: Astronomy.Body.Mercury, id: 'mercury', name: 'Mercury' },
       { body: Astronomy.Body.Venus, id: 'venus', name: 'Venus' },
       { body: Astronomy.Body.Mars, id: 'mars', name: 'Mars' },
