@@ -84,4 +84,4 @@ jobs:
           docker run --rm -v "${{ github.workspace }}:/repo" aquasec/trivy:0.76.2 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs /repo/public --exit-code 1 /repo
       - name: Scan working tree for committed secrets
         run: |
-          docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.24.3 detect --source=/repo --no-git --redact --verbose --report-format json --report-path=/tmp/gitleaks-report.json --exit-code 1 || { cat /tmp/gitleaks-report.json 2>/dev/null || true; exit 1; }
+          docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.24.3 detect --source=/repo --config=/repo/.gitleaks.toml --no-git --redact --verbose --report-format json --report-path=/tmp/gitleaks-report.json --exit-code 1 || { cat /tmp/gitleaks-report.json 2>/dev/null || true; exit 1; }
