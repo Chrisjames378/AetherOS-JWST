@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Request, Response, NextFunction } from 'express';
-import { navigatorRateLimit, validateAiRequest } from './ai-protection.ts';
+import { navigatorRateLimit, publicArchiveRateLimit, validateAiRequest } from './ai-protection.ts';
 
 function invoke(
   middleware: (req: Request, res: Response, next: NextFunction) => unknown,
@@ -64,6 +64,18 @@ test('limits navigator requests to 20 per IP per minute', () => {
     assert.equal(result.nextCalled, true);
   }
   const limited = invoke(navigatorRateLimit, {}, ip);
+  assert.equal(limited.nextCalled, false);
+  assert.equal(limited.statusCode, 429);
+  assert.ok(Number(limited.headers['Retry-After']) >= 1);
+});
+
+test('limits public archive requests to 30 per IP per minute', () => {
+  const ip = '198.51.100.31';
+  for (let i = 0; i < 30; i += 1) {
+    const result = invoke(publicArchiveRateLimit, {}, ip);
+    assert.equal(result.nextCalled, true);
+  }
+  const limited = invoke(publicArchiveRateLimit, {}, ip);
   assert.equal(limited.nextCalled, false);
   assert.equal(limited.statusCode, 429);
   assert.ok(Number(limited.headers['Retry-After']) >= 1);
