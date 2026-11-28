@@ -211,6 +211,14 @@ interface MastObservationSummary {
   calib_level: number | null;
   dataRights: string | null;
 }
+interface MastProductsPayload {
+  source: string;
+  queriedAt: string;
+  obsid: number;
+  count: number;
+  products: Array<{ dataURI: string; productFilename: string; productType: string | null; productSubGroupDescription: string | null; calib_level: number | null; dataRights: 'PUBLIC'; size: number | null }>;
+}
+
 interface MastSearchPayload {
   source: string;
   queriedAt: string;
@@ -237,6 +245,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [mastSearchLoading, setMastSearchLoading] = useState(false);
   const [mastSearchError, setMastSearchError] = useState<string | null>(null);
   const [mastSearchResults, setMastSearchResults] = useState<MastSearchPayload | null>(null);
+  const [mastProducts, setMastProducts] = useState<Record<string, MastProductsPayload>>({});
+  const [mastProductsLoading, setMastProductsLoading] = useState<string | null>(null);
+  const [mastProductsError, setMastProductsError] = useState<string | null>(null);
 
   const visibleSites =
     siteFilter === 'all'
@@ -260,6 +271,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     }
   };
 
+  const loadMastProducts = async (obsid: number | string | null) => {
+    if (obsid === null) return;
+    const key = String(obsid);
+    setMastProductsLoading(key);
+    setMastProductsError(null);
+    try {
+      const response = await fetch('/api/observations/' + encodeURIComponent(key) + '/products');
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Unable to load public MAST products.');
+      setMastProducts((current) => ({ ...current, [key]: payload as MastProductsPayload }));
+    } catch (error) {
+      setMastProductsError(error instanceof Error ? error.message : 'Unable to load public MAST products.');
+    } finally {
+      setMastProductsLoading(null);
+    }
+  };
   return (
     <div className="fixed inset-0 overflow-y-auto overflow-x-hidden bg-bg text-fg font-sans selection:bg-flare/30 selection:text-fg">
       {/* 1. 3-ZONE TOP BAR CONTRACT */}
@@ -914,6 +941,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           )}
 
+          {mastProductsError && <p role="alert" className="text-xs text-danger">{mastProductsError}</p>}
+
           {mastSearchResults && (
             <div className="space-y-3" aria-live="polite">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -970,6 +999,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         <div><dt className="text-muted">Proposal</dt><dd className="mt-0.5 text-fg">{observation.proposal_id ?? 'Not supplied'}</dd></div>
                         <div><dt className="text-muted">Principal investigator</dt><dd className="mt-0.5 text-fg">{observation.proposal_pi || 'Not supplied'}</dd></div>
                       </dl>
+                      <button
+                        type="button"
+                        onClick={() => loadMastProducts(observation.obsid)}
+                        disabled={observation.obsid === null || mastProductsLoading === String(observation.obsid)}
+                        className="min-h-10 rounded-md border border-line px-3 py-2 text-xs font-semibold text-signal hover:bg-raised disabled:opacity-50"
+                      >
+                        {mastProductsLoading === String(observation.obsid) ? 'Loading products…' : 'View public data products'}
+                      </button>
+                      {mastProducts[String(observation.obsid)] && (
+                        <div className="space-y-2 border-t border-line pt-3">
+                          <p className="text-xs font-semibold text-fg">{mastProducts[String(observation.obsid)].count} public product(s)</p>
+                          {mastProducts[String(observation.obsid)].products.length === 0 ? (
+                            <p className="text-xs text-muted">MAST returned no product rows explicitly marked PUBLIC for this observation.</p>
+                          ) : mastProducts[String(observation.obsid)].products.map((product) => (
+                            <div key={product.dataURI} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+                              <div className="min-w-0">
+                                <p className="break-all font-mono text-fg">{product.productFilename}</p>
+                                <p className="text-muted">
+                                  {product.productSubGroupDescription || product.productType || 'MAST data product'}
+                                  {product.calib_level !== null ? ' · Calibration level ' + product.calib_level : ''}
+                                  {product.size !== null ? ' · ' + (product.size / 1048576).toFixed(2) + ' MB' : ''}
+                                </p>
+                              </div>
+                              <a href={'https://mast.stsci.edu/api/v0.1/Download/file?uri=' + encodeURIComponent(product.dataURI)} target="_blank" rel="noopener noreferrer" className="shrink-0 font-semibold text-signal hover:underline">Download from MAST ↗</a>
+                            </div>
+                          ))}
+                          <p className="text-[10px] text-muted">Only products explicitly labelled PUBLIC are shown. Files are served directly by STScI MAST; AetherOS does not proxy or store them.</p>
+                        </div>
+                      )}
                     </article>
                   ))}
                 </div>
