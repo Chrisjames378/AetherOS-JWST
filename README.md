@@ -148,3 +148,16 @@ Simulation and visualisation components live primarily under `src/components/` a
 3. **Preserve Spectral & Catalog Consistency**: When adding a new science target to `OBSERVATION_SCHEDULE` in `JWSTLiveViewfinder.tsx`, ensure its `catalogId` maps cleanly to `CELESTIAL_MAP` (`src/data/celestialCatalog.ts`) and include an entry in `TARGET_SPECTRAL_PROFILES` so the 4D Spectral Projection overlay displays accurate bands.
 4. **Throttle High-Frequency Telemetry Callbacks**: Report FPS, frame time, or distance samples on bounded intervals (~500 ms) rather than calling React `setState` every animation frame.
 5. **Validate Before Submitting**: Run both `npm run lint` (`tsc --noEmit`) and `npm run build` to verify zero TypeScript or bundler regressions.
+
+
+## Engineering readiness and verification
+
+The active engineering work is tracked separately from production readiness. See:
+
+- [Seven-priority delivery tracker](docs/SEVEN_PRIORITY_DELIVERY_TRACKER.md)
+- [Production readiness audit](AETHEROS_PRODUCTION_READINESS_AUDIT.md)
+- [Firestore collaboration deployment and tests](docs/COLLABORATION_DEPLOYMENT_AND_TESTS.md)
+- [Gemini usage budget setup](docs/GEMINI_BUDGET_SETUP.md)
+
+A passing build does not mean that external Firebase rules, database migrations, NASA/STScI services, or Vercel deployments have been activated or live-verified. The working branch is intentionally kept separate from `main`.
+
