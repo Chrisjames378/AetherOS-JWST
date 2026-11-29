@@ -34,7 +34,7 @@ export function illustrativeFluxAt(wavelengthUm: number, contrast = 1): number {
     throw new Error('Contrast must be between 0 and 3.');
   }
   const x = wavelengthToPlotFraction(wavelengthUm);
-  const continuum = 0.58 + 0.22 * Math.exp(-((wavelengthUm - 2.2) / 5.8) ** 2);
+  const continuum = 0.58 + 0.22 * Math.exp(-(((wavelengthUm - 2.2) / 5.8) ** 2));
   const absorption = [
     { center: 1.4, width: 0.18, depth: 0.12 },
     { center: 4.3, width: 0.32, depth: 0.24 },
