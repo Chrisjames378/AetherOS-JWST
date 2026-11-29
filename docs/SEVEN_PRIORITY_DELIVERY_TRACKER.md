@@ -144,3 +144,11 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 - Added unit tests for valid/defaulted payloads, Unicode normalization, missing/oversized values, invalid types, control characters, and mass-assignment attempts.
 
 **Verification:** GitHub Actions is running against the latest branch head. This is application-level validation coverage; a disposable PostgreSQL integration test and end-to-end authenticated two-user persistence test remain outstanding. No database migration or production data was touched.
+
+## PostgreSQL migration readiness — 29 November 2026
+
+- Added `migrations/0001_initial_schema.sql` for the users, observations, and custom_targets tables and per-user chronology indexes, matching the Drizzle schema.
+- Added a rollback-only PostgreSQL integration verifier. It requires a dedicated `TEST_DATABASE_URL` and an explicit disposable-database confirmation, refuses a URL identical to `DATABASE_URL`, creates a random temporary schema, applies both migrations, verifies two-user observation scoping and atomic AI quota limits, then rolls everything back.
+- Added `bun run test:postgres` and `docs/POSTGRES_DISPOSABLE_TESTING.md` with the safe execution procedure.
+
+**Important:** The integration verifier has not yet been run because no disposable PostgreSQL connection string was supplied to this workflow. Adding migration files does not apply them anywhere. Production remains untouched.
