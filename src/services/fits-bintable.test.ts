@@ -36,6 +36,23 @@ test('parses JWST-style wavelength, flux, error and DQ table columns', () => {
   assert.equal(result.fluxUnit, 'Jy');
   assert.deepEqual(result.points[0], { wavelength: 1.25, flux: 10.5, uncertainty: 0.5, dataQuality: 0 });
   assert.equal(result.points[1].dataQuality, 2);
+  assert.deepEqual(result.qualitySummary, { flaggedRows: 1, unflaggedRows: 1, missingFlags: 0, flagCounts: { '0': 1, '2': 1 } });
+});
+test('summarizes DQ values without interpreting their scientific meaning', () => {
+  const bytes = fixture();
+  const view = new DataView(bytes.buffer);
+  view.setInt32(52, 0, false);
+  const result = parseFitsBinarySpectrum(bytes, makeHdu());
+  assert.equal(result.qualitySummary.flaggedRows, 0);
+  assert.equal(result.qualitySummary.unflaggedRows, 2);
+  assert.deepEqual(result.qualitySummary.flagCounts, { '0': 2 });
+});
+test('reports missing DQ metadata without inventing quality flags', () => {
+  const hdu = makeHdu({ TFIELDS: 3, NAXIS1: 24, TTYPE4: '' });
+  const bytes = fixture().slice(0, 48);
+  const result = parseFitsBinarySpectrum(bytes, hdu);
+  assert.equal(result.qualitySummary.missingFlags, 2);
+  assert.equal(result.qualitySummary.flaggedRows, 0);
 });
 test('rejects unsupported vector columns and missing required fields', () => {
   assert.throws(() => parseFitsBinarySpectrum(fixture(), makeHdu({ TFORM1: '2D' })), /scalar/);
