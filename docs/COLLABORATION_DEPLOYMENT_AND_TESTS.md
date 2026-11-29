@@ -40,3 +40,12 @@ Do not run this command until the project ID and deployment authority have been 
 ## Current limitations
 
 Presence/online status, role management, file attachments, room deletion cleanup, and message editing are not implemented. The UI's member list is based on authenticated UIDs, not verified institution identities. No NASA or STScI account integration is implied.
+
+
+## Room roles and membership controls
+
+- Owners retain the immutable `owner` role and can grant or revoke `editor` rights, demote members to `viewer`, and remove non-owner members.
+- Invitees join with `viewer` access by default. Viewers can read room notes but cannot create messages. Owners and editors can post notes.
+- Firestore rules enforce the role and membership model; client controls are not treated as a security boundary.
+- Emulator coverage checks viewer denial, owner promotion/demotion, editor posting, owner-only member removal, and denial of role escalation by members.
+- These rules are source changes only and have not been deployed to Firebase.
