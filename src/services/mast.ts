@@ -457,10 +457,10 @@ export async function getPublicFitsSpectrumPreview(
 ): Promise<PublicFitsSpectrumPreviewResult> {
   const products = await getPublicJwstProducts(obsidInput, fetcher);
   const rawIndex = typeof productIndexInput === 'string' ? productIndexInput.trim() : String(productIndexInput ?? '');
-  if (!/^\\d{1,2}$/.test(rawIndex)) throw new MastSearchError('A valid product index is required.', 400);
+  if (!/^\d{1,2}$/.test(rawIndex)) throw new MastSearchError('A valid product index is required.', 400);
   const product = products.products[Number(rawIndex)];
   if (!product) throw new MastSearchError('The requested public product was not found.', 404);
-  if (!/\\.fits$/i.test(product.productFilename) || !/x1d/i.test(product.productFilename)) {
+  if (!/\.fits$/i.test(product.productFilename) || !/x1d/i.test(product.productFilename)) {
     throw new MastSearchError('Spectrum preview currently supports uncompressed JWST X1D .fits products only.', 415);
   }
 
