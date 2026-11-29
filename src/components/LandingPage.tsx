@@ -245,6 +245,8 @@ interface MastProductsPayload {
   queriedAt: string;
   obsid: number;
   count: number;
+  totalPublic: number;
+  truncated: boolean;
   products: Array<{ dataURI: string; productFilename: string; productType: string | null; productSubGroupDescription: string | null; calib_level: number | null; dataRights: 'PUBLIC'; size: number | null }>;
 }
 
@@ -1136,7 +1138,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </button>
                       {mastProducts[String(observation.obsid)] && (
                         <div className="space-y-2 border-t border-line pt-3">
-                          <p className="text-xs font-semibold text-fg">{mastProducts[String(observation.obsid)].count} public product(s)</p>
+                          <p className="text-xs font-semibold text-fg">{mastProducts[String(observation.obsid)].totalPublic} public product(s){mastProducts[String(observation.obsid)].truncated ? ' · showing first 100' : ''}</p>
                           {mastProducts[String(observation.obsid)].products.length === 0 ? (
                             <p className="text-xs text-muted">MAST returned no product rows explicitly marked PUBLIC for this observation.</p>
                           ) : mastProducts[String(observation.obsid)].products.map((product, productIndex) => (
