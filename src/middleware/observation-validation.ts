@@ -31,6 +31,10 @@ export function parseObservationInput(input: unknown): ObservationInputResult {
   }
 
   const record = input as Record<string, unknown>;
+  const allowedKeys = new Set(['targetName', 'targetId', 'category', 'notes', 'wavelengthBand', 'snrRatio']);
+  if (Object.keys(record).some((key) => !allowedKeys.has(key))) {
+    return { ok: false, error: 'The observation contains unsupported fields.' };
+  }
   const targetName = boundedText(record.targetName, 120, true);
   const notes = boundedText(record.notes, 8000, true);
   const targetId = record.targetId === undefined ? 'jwst_target' : boundedText(record.targetId, 160);
