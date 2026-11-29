@@ -183,7 +183,7 @@ export const SpectraTool: React.FC = () => {
       </div>
 
       <div className="rounded border border-amber-500/30 bg-amber-950/20 p-3 text-xs leading-relaxed text-amber-100">
-        **Teaching simulation — not observational data.** The continuum and H₂O/CO₂ absorption profiles are schematic. Filter centres and widths are approximate; this chart does not use measured MAST spectra, calibrated throughput curves, or infer atmospheric composition.
+        <strong>Teaching simulation — not observational data.</strong> The continuum and H₂O/CO₂ absorption profiles are schematic. Filter centres and widths are approximate; this chart does not use measured MAST spectra, calibrated throughput curves, or infer atmospheric composition.
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
