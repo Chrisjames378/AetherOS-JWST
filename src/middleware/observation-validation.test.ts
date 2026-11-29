@@ -47,7 +47,8 @@ test('rejects missing, empty, non-string and oversized required values', () => {
   }
 });
 
-test('rejects malformed optional metadata and control characters', () => {
+test('rejects malformed optional metadata, control characters and unsupported fields', () => {
+  assert.equal(parseObservationInput({ targetName: 'M31', notes: 'ok', userId: 999 }).ok, false);
   assert.equal(parseObservationInput({
     targetName: 'M31', notes: 'ok', targetId: { id: 'forged' },
   }).ok, false);
