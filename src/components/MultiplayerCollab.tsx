@@ -129,6 +129,7 @@ export const MultiplayerCollab: React.FC = () => {
       const inviteSnapshot = await getDoc(doc(db, 'collab_invites', code));
       if (!inviteSnapshot.exists()) throw new Error('Invitation not found or expired.');
       const invite = inviteSnapshot.data();
+      if (invite.revokedAt instanceof Timestamp) throw new Error('This invitation has been revoked by the room owner.');
       if (!(invite.expiresAt instanceof Timestamp) || invite.expiresAt.toMillis() <= Date.now()) {
         throw new Error('This room invitation has expired.');
       }
@@ -161,6 +162,19 @@ export const MultiplayerCollab: React.FC = () => {
       setMessageInput('');
     } catch (sendError) {
       setError(sendError instanceof Error ? sendError.message : 'Unable to send the research note.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revokeInvite = async () => {
+    if (!user || !room || !isOwner) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await updateDoc(doc(db, 'collab_invites', room.inviteCode), { revokedAt: serverTimestamp() });
+    } catch (revokeError) {
+      setError(revokeError instanceof Error ? revokeError.message : 'Unable to revoke this invitation.');
     } finally {
       setBusy(false);
     }
@@ -231,6 +245,7 @@ export const MultiplayerCollab: React.FC = () => {
                 <p className="break-all text-xs font-bold tracking-wider">{room.inviteCode}</p>
                 <button type="button" onClick={copyInvite} className="inline-flex min-h-9 items-center gap-2 rounded border border-line px-3 text-xs">{copied ? <CheckCircle2 className="h-3.5 w-3.5 text-signal" /> : <Copy className="h-3.5 w-3.5" />}{copied ? 'Copied' : 'Copy invite code'}</button>
                 <p className="text-[10px] text-muted">Share privately. This invitation expires seven days after room creation.</p>
+                {isOwner && <button type="button" disabled={busy} onClick={revokeInvite} className="min-h-9 rounded border border-red-500/40 px-3 text-xs text-red-300 disabled:opacity-50">Revoke invitation</button>}
               </div>
             )}
             <div className="space-y-2 border-t border-line pt-3">
