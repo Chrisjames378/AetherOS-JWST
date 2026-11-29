@@ -236,7 +236,7 @@ app.post('/api/observations', requireAuth, async (req: AuthRequest, res) => {
   try {
     if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
     const parsed = parseObservationInput(req.body);
-    if (!parsed.ok) {
+    if (parsed.ok === false) {
       return res.status(400).json({ error: parsed.error });
     }
 
