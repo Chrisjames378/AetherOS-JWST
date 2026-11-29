@@ -178,7 +178,7 @@ export const SpectraTool: React.FC = () => {
   }, [redFilter, greenFilter, blueFilter, gain, realSpectrum]);
 
   const loadRealSpectrum = async () => {
-    if (!/^\\d{1,15}$/.test(obsid.trim()) || !/^\\d{1,2}$/.test(productIndex.trim())) {
+    if (!/^\d{1,15}$/.test(obsid.trim()) || !/^\d{1,2}$/.test(productIndex.trim())) {
       setSpectrumError('Enter a numeric MAST observation ID and product index.');
       return;
     }
