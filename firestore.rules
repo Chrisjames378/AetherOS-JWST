@@ -62,6 +62,9 @@ service cloud.firestore {
         && request.resource.data.memberUids is list
         && request.resource.data.memberUids.size() == 1
         && request.resource.data.memberUids[0] == request.auth.uid
+        && request.resource.data.memberRoles is map
+        && request.resource.data.memberRoles.keys().hasOnly([request.auth.uid])
+        && request.resource.data.memberRoles[request.auth.uid] == 'owner'
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/collab_invites/$(request.resource.data.inviteCode))
@@ -72,36 +75,70 @@ service cloud.firestore {
       allow get, list: if isSignedIn()
         && request.auth.uid in resource.data.memberUids;
 
-      // A non-member may add only themselves, exactly once, using the room's
-      // still-valid invitation. Existing members cannot add other identities.
-      allow update: if isSignedIn()
-        && !(request.auth.uid in resource.data.memberUids)
-        && request.auth.uid in request.resource.data.memberUids
-        && request.resource.data.memberUids is list
-        && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
-        && request.resource.data.memberUids.hasAll(resource.data.memberUids)
-        && request.resource.data.memberUids.size() <= 50
-        && request.resource.data.ownerUid == resource.data.ownerUid
-        && request.resource.data.inviteCode == resource.data.inviteCode
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
-        && request.resource.data.updatedAt == request.time
-        && exists(/databases/$(database)/documents/collab_invites/$(resource.data.inviteCode))
-        && get(/databases/$(database)/documents/collab_invites/$(resource.data.inviteCode)).data.roomId == roomId
-        && get(/databases/$(database)/documents/collab_invites/$(resource.data.inviteCode)).data.ownerUid == resource.data.ownerUid
-        && !('revokedAt' in get(/databases/$(database)/documents/collab_invites/$(resource.data.inviteCode)).data)
-        && request.time < get(/databases/$(database)/documents/collab_invites/$(resource.data.inviteCode)).data.expiresAt;
+      // Invited users join as viewers by default; they cannot self-assign editor rights.
+      function invitedViewerJoin() {
+        return isSignedIn()
+          && !(request.auth.uid in resource.data.memberUids)
+          && request.auth.uid in request.resource.data.memberUids
+          && request.resource.data.memberUids is list
+          && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+          && request.resource.data.memberUids.hasAll(resource.data.memberUids)
+          && request.resource.data.memberUids.size() <= 50
+          && request.resource.data.memberRoles is map
+          && request.resource.data.memberRoles[request.auth.uid] == 'viewer'
+          && request.resource.data.memberRoles.diff(resource.data.memberRoles).affectedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.memberRoles.keys().hasAll(request.resource.data.memberUids)
+          && request.resource.data.memberUids.hasAll(request.resource.data.memberRoles.keys())
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.inviteCode == resource.data.inviteCode
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'memberRoles', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time
+          && exists(/databases/$(database)/documents/collab_invites/$(resource.data.inviteCode))
+          && get(/databases/$(database)/documents/collab_invites/$(resource.data.inviteCode)).data.roomId == roomId
+          && get(/databases/$(database)/documents/collab_invites/$(resource.data.inviteCode)).data.ownerUid == resource.data.ownerUid
+          && !('revokedAt' in get(/databases/$(database)/documents/collab_invites/$(resource.data.inviteCode)).data)
+          && request.time < get(/databases/$(database)/documents/collab_invites/$(resource.data.inviteCode)).data.expiresAt;
+      }
+
+      // Only the owner can grant/revoke editor rights or remove members. The
+      // owner role is immutable, and membership and role-map keys must agree.
+      function ownerManagesMembers() {
+        return isSignedIn()
+          && resource.data.ownerUid == request.auth.uid
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && request.resource.data.inviteCode == resource.data.inviteCode
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.memberUids is list
+          && request.resource.data.memberUids.size() >= 1
+          && request.resource.data.memberUids.size() <= 50
+          && request.auth.uid in request.resource.data.memberUids
+          && request.resource.data.memberRoles is map
+          && request.resource.data.memberRoles[request.auth.uid] == 'owner'
+          && request.resource.data.memberRoles.keys().hasAll(request.resource.data.memberUids)
+          && request.resource.data.memberUids.hasAll(request.resource.data.memberRoles.keys())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids', 'memberRoles', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      allow update: if invitedViewerJoin() || ownerManagesMembers();
 
       allow delete: if isSignedIn() && resource.data.ownerUid == request.auth.uid;
 
       match /messages/{messageId} {
+        function roomRole() {
+          return isSignedIn()
+            ? get(/databases/$(database)/documents/collab_rooms/$(roomId)).data.memberRoles[request.auth.uid]
+            : null;
+        }
+
         function isRoomMember() {
           return isSignedIn()
             && request.auth.uid in get(/databases/$(database)/documents/collab_rooms/$(roomId)).data.memberUids;
         }
 
         allow read: if isRoomMember();
-        allow create: if isRoomMember()
+        allow create: if isRoomMember() && (roomRole() == 'owner' || roomRole() == 'editor')
           && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'message', 'createdAt'])
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.authorName is string
