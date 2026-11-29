@@ -10,6 +10,7 @@ import { getOrCreateUser, getUserObservations, addObservation } from './src/db/u
 import { navigatorRateLimit, voiceRateLimit, publicArchiveRateLimit, validateAiRequest } from './src/middleware/ai-protection.js';
 import { navigatorAiBudget, voiceAiBudget, getAiBudgetStatus } from './src/middleware/ai-budget.js';
 import { apiErrorHandler } from './src/middleware/api-error.js';
+import { parseObservationInput } from './src/middleware/observation-validation.js';
 import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview, getPublicFitsImagePreview } from './src/services/mast.js';
 
 const require = createRequire(import.meta.url);
@@ -234,18 +235,18 @@ app.get('/api/observations', requireAuth, async (req: AuthRequest, res) => {
 app.post('/api/observations', requireAuth, async (req: AuthRequest, res) => {
   try {
     if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-    const { targetName, targetId, category, notes, wavelengthBand, snrRatio } = req.body;
-
-    if (!targetName || !notes) {
-      return res.status(400).json({ error: 'Target name and notes are required' });
+    const parsed = parseObservationInput(req.body);
+    if (!parsed.ok) {
+      return res.status(400).json({ error: parsed.error });
     }
 
+    const { targetName, targetId, category, notes, wavelengthBand, snrRatio } = parsed.value;
     const dbUser = await getOrCreateUser(req.user.uid, req.user.email || '');
     const log = await addObservation(
       dbUser.id,
       targetName,
-      targetId || 'jwst_target',
-      category || 'astronomy',
+      targetId,
+      category,
       notes,
       wavelengthBand,
       snrRatio
