@@ -13,7 +13,7 @@ const GREEN_OPTIONS = ['F200W', 'F770W', 'F277W'];
 const BLUE_OPTIONS = ['F150W', 'F1130W', 'F090W'];
 
 type Channel = { name: string; color: string; fill: string };
-type RealSpectrum = { productFilename: string; displayNotice: string; spectrum: { wavelengthUnit: string | null; fluxUnit: string | null; points: Array<{ wavelength: number; flux: number; uncertainty: number | null; dataQuality: number | null }> } };
+type RealSpectrum = { productFilename: string; displayNotice: string; spectrum: { qualitySummary?: { flaggedRows: number; unflaggedRows: number; missingFlags: number; flagCounts: Record<string, number> }; wavelengthUnit: string | null; fluxUnit: string | null; points: Array<{ wavelength: number; flux: number; uncertainty: number | null; dataQuality: number | null }> } };
 function wavelengthToMicrons(value: number, unit: string | null): number {
   const normalized = (unit || 'um').toLowerCase().replace(/[ _]/g, '');
   if (['angstrom', 'angstroms', 'å', 'a'].includes(normalized)) return value / 10000;
@@ -246,7 +246,7 @@ export const SpectraTool: React.FC = () => {
           <button type="button" disabled={loadingSpectrum} onClick={loadRealSpectrum} className="min-h-10 rounded bg-flare px-3 text-sm font-semibold text-flare-ink disabled:opacity-50">{loadingSpectrum ? 'Loading…' : 'Load X1D spectrum'}</button>
         </div>
         {spectrumError && <p role="alert" className="text-xs text-red-300">{spectrumError}</p>}
-        {realSpectrum && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-signal"><span>{realSpectrum.productFilename} · {realSpectrum.spectrum.points.length.toLocaleString()} samples</span><button type="button" onClick={() => setRealSpectrum(null)} className="underline">Clear real spectrum</button></div>}
+        {realSpectrum && <div className="space-y-1"><div className="flex flex-wrap items-center justify-between gap-2 text-xs text-signal"><span>{realSpectrum.productFilename} · {realSpectrum.spectrum.points.length.toLocaleString()} samples</span><button type="button" onClick={() => setRealSpectrum(null)} className="underline">Clear real spectrum</button></div>{realSpectrum.spectrum.qualitySummary && <p className="text-[11px] text-muted">DQ summary: {realSpectrum.spectrum.qualitySummary.flaggedRows.toLocaleString()} non-zero flag rows · {realSpectrum.spectrum.qualitySummary.unflaggedRows.toLocaleString()} zero-flag rows · {realSpectrum.spectrum.qualitySummary.missingFlags.toLocaleString()} missing flags. Flag values are reported, not interpreted or masked.</p>}</div>}
       </div>
 
       <div className="relative h-64 w-full overflow-hidden rounded border border-line bg-black sm:h-72">
