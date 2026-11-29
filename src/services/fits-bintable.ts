@@ -16,6 +16,7 @@ export interface FitsSpectrum {
   rowCount: number;
   points: FitsSpectrumPoint[];
   columns: { wavelength: string; flux: string; uncertainty: string | null; dataQuality: string | null };
+  qualitySummary: { flaggedRows: number; unflaggedRows: number; missingFlags: number; flagCounts: Record<string, number> };
 }
 
 type Column = { name: string; unit: string | null; offset: number; width: number; code: string; scale: number; zero: number };
@@ -101,6 +102,10 @@ export function parseFitsBinarySpectrum(data: Uint8Array, hdu: ParsedFitsHduHead
 
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const points: FitsSpectrumPoint[] = [];
+  const flagCounts: Record<string, number> = {};
+  let flaggedRows = 0;
+  let unflaggedRows = 0;
+  let missingFlags = 0;
   for (let row = 0; row < rowCount; row += 1) {
     const base = row * rowWidth;
     const read = (column: Column) => readScalar(view, base + column.offset, column.code) * column.scale + column.zero;
@@ -109,6 +114,13 @@ export function parseFitsBinarySpectrum(data: Uint8Array, hdu: ParsedFitsHduHead
     if (!Number.isFinite(wave) || !Number.isFinite(intensity)) continue;
     const error = uncertainty ? read(uncertainty) : Number.NaN;
     const dq = dataQuality ? read(dataQuality) : Number.NaN;
+    if (!dataQuality || !Number.isSafeInteger(dq)) missingFlags += 1;
+    else {
+      const key = String(dq);
+      flagCounts[key] = (flagCounts[key] || 0) + 1;
+      if (dq === 0) unflaggedRows += 1;
+      else flaggedRows += 1;
+    }
     points.push({
       wavelength: wave,
       flux: intensity,
@@ -124,5 +136,6 @@ export function parseFitsBinarySpectrum(data: Uint8Array, hdu: ParsedFitsHduHead
     rowCount: points.length,
     points,
     columns: { wavelength: wavelength.name, flux: flux.name, uncertainty: uncertainty?.name || null, dataQuality: dataQuality?.name || null },
+    qualitySummary: { flaggedRows, unflaggedRows, missingFlags, flagCounts },
   };
 }
