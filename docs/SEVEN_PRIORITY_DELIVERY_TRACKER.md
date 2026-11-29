@@ -211,3 +211,11 @@ The following workstreams are being advanced on this protected branch; none is d
 - Added tests for mixed flags, all-zero flags, and products without a DQ column.
 
 **Scientific limitation:** JWST instrument-specific DQ bit definitions and recommended masks vary by product/instrument. Counts are descriptive only and must not be treated as a quality assessment or as a substitute for the relevant calibration reference documentation.
+
+
+## Production packaging and MAST response clarity — 29 November 2026
+
+- Moved `tsx` into runtime dependencies because the production start command executes it; production-only installs must retain the runtime entrypoint.
+- Commented out the placeholder `DATABASE_URL` in `.env.example` so copying the example does not falsely enable PostgreSQL with a dummy host.
+- MAST errors explicitly marked safe now retain their useful user-facing message and upstream 4xx/5xx status; arbitrary provider and database errors remain generic.
+- Public MAST product responses now report `totalPublic` and `truncated` separately from the maximum 100 returned products, and the UI discloses when the list is capped.
