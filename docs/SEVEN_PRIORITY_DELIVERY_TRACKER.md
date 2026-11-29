@@ -132,3 +132,15 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 - Added package-manager overrides targeting patched releases and refreshed the Bun lockfile in CI. A subsequent Trivy scan reported zero vulnerabilities for the resolved lockfile.
 - The initial secret scan identified the public Firebase Web API key in the browser configuration. It is documented as public client configuration and narrowly allowlisted by file and exact JSON line; server credentials remain unallowlisted.
 - Production server startup, homepage response, /api/health, Firestore Emulator rules, dependency scan, and secret scan now pass together in the latest complete workflow.
+
+
+## Authenticated observation API hardening — 29 November 2026
+
+- Added a dedicated validation boundary for authenticated PostgreSQL observation writes.
+- Required target names and notes are normalized with Unicode NFC, trimmed, type-checked, and length-limited (120 and 8,000 characters).
+- Optional target ID, category, wavelength band, and SNR metadata have explicit type/length limits and safe defaults.
+- Rejects unsupported fields (including attempts to supply ownership/user identifiers), control characters, arrays, and non-object payloads.
+- The authenticated POST /api/observations route now validates the request before resolving the Firebase-linked user or writing to PostgreSQL.
+- Added unit tests for valid/defaulted payloads, Unicode normalization, missing/oversized values, invalid types, control characters, and mass-assignment attempts.
+
+**Verification:** GitHub Actions is running against the latest branch head. This is application-level validation coverage; a disposable PostgreSQL integration test and end-to-end authenticated two-user persistence test remain outstanding. No database migration or production data was touched.
