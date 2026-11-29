@@ -29,6 +29,7 @@ export interface PublicJwstSearchResult {
 type MastRecord = Record<string, unknown>;
 
 export class MastSearchError extends Error {
+  public readonly expose = true;
   constructor(message: string, public readonly statusCode: number) {
     super(message);
     this.name = 'MastSearchError';
@@ -188,6 +189,8 @@ export interface PublicJwstProductsResult {
   queriedAt: string;
   obsid: number;
   count: number;
+  totalPublic: number;
+  truncated: boolean;
   products: PublicJwstProduct[];
 }
 
@@ -208,10 +211,10 @@ export async function getPublicJwstProducts(
     timeout: 20,
   }, fetcher);
   const rows = Array.isArray(response.data) ? response.data as MastRecord[] : [];
-  const products = rows
+  const publicRows = rows
     .filter((row) => String(row.dataRights || '').toUpperCase() === 'PUBLIC')
-    .filter((row) => typeof row.dataURI === 'string' && row.dataURI.length > 0)
-    .slice(0, 100)
+    .filter((row) => typeof row.dataURI === 'string' && row.dataURI.length > 0);
+  const products = publicRows.slice(0, 100)
     .map((row): PublicJwstProduct => ({
       dataURI: String(row.dataURI),
       productFilename: textOrNull(row.productFilename) || 'MAST product',
@@ -221,7 +224,7 @@ export async function getPublicJwstProducts(
       dataRights: 'PUBLIC',
       size: numberOrNull(row.size),
     }));
-  return { source: 'MAST / Space Telescope Science Institute', queriedAt: new Date().toISOString(), obsid, count: products.length, products };
+  return { source: 'MAST / Space Telescope Science Institute', queriedAt: new Date().toISOString(), obsid, count: products.length, totalPublic: publicRows.length, truncated: publicRows.length > products.length, products };
 }
 
 import { parseFitsHeader, FITS_HEADER_PREVIEW_LIMIT_BYTES } from './fits.js';
