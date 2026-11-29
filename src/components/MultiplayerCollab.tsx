@@ -139,7 +139,7 @@ export const MultiplayerCollab: React.FC = () => {
       if (typeof invite.roomId !== 'string') throw new Error('This invitation is invalid.');
       await updateDoc(doc(db, 'collab_rooms', invite.roomId), {
         memberUids: arrayUnion(user.uid),
-        memberRoles: { ...(room?.memberRoles || {}), [user.uid]: 'viewer' },
+        [`memberRoles.${user.uid}`]: 'viewer',
         updatedAt: serverTimestamp(),
       });
       setRoomId(invite.roomId);
@@ -321,9 +321,10 @@ export const MultiplayerCollab: React.FC = () => {
             </div>
             <form onSubmit={sendMessage} className="flex gap-2 border-t border-line pt-3">
               {(!room?.memberRoles?.[user.uid] || room.memberRoles[user.uid] === 'viewer') && <p className="w-full text-xs text-muted">Viewer access: you can read shared notes but cannot post.</p>}
-              {room?.memberRoles?.[user.uid] !== 'viewer' && <>
+              {['owner', 'editor'].includes(room?.memberRoles?.[user.uid] || '') && <>
               <input value={messageInput} onChange={(event) => setMessageInput(event.target.value)} maxLength={2000} placeholder="Share a research note with this room…" className="min-h-10 min-w-0 flex-1 rounded border border-line bg-surface px-3 text-xs" />
               <button type="submit" disabled={busy || !messageInput.trim()} aria-label="Send shared note" className="inline-flex min-h-10 items-center gap-2 rounded bg-signal px-3 text-xs font-bold text-signal-ink disabled:opacity-50"><Send className="h-3.5 w-3.5" /> Send</button>
+              </>}
             </form>
           </section>
         </div>
