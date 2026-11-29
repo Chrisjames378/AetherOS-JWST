@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview, getPublicFitsImagePreview, MastSearchError } from './mast.ts';
+import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview, getPublicFitsImagePreview, getPublicFitsSpectrumPreview, MastSearchError } from './mast.ts';
 
 function jsonResponse(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -209,4 +209,59 @@ test('returns a bounded grayscale preview from a public SCI image extension', as
   assert.equal(result.image.maximum, 3);
   assert.deepEqual(Array.from(Buffer.from(result.image.grayscaleBase64, 'base64')), [0, 85, 170, 255]);
   assert.match(result.displayNotice, /not calibrated scientific analysis/);
+});
+
+
+test('extracts wavelength, flux, uncertainty and DQ from a public JWST X1D SCI table', async () => {
+  const file = new Uint8Array(8640);
+  const writeHeader = (offset: number, cards: string[]) => {
+    const block = new Uint8Array(2880);
+    cards.forEach((card, index) => block.set(new TextEncoder().encode(card.padEnd(80, ' ')), index * 80));
+    file.set(block, offset);
+  };
+  writeHeader(0, ['SIMPLE  =                    T', 'BITPIX  =                    8', 'NAXIS   =                    0', 'EXTEND  =                    T', 'END']);
+  writeHeader(2880, [
+    "XTENSION= 'BINTABLE'", 'BITPIX  =                    8', 'NAXIS   =                    2',
+    'NAXIS1  =                   28', 'NAXIS2  =                    2', 'PCOUNT  =                    0',
+    'GCOUNT  =                    1', 'TFIELDS =                    4', "EXTNAME = 'SCI'",
+    "TTYPE1  = 'WAVELENGTH'", "TFORM1  = '1D'", "TUNIT1  = 'um'",
+    "TTYPE2  = 'FLUX'", "TFORM2  = '1D'", "TUNIT2  = 'Jy'",
+    "TTYPE3  = 'ERROR'", "TFORM3  = '1D'", "TUNIT3  = 'Jy'",
+    "TTYPE4  = 'DQ'", "TFORM4  = '1J'", 'END',
+  ]);
+  const view = new DataView(file.buffer);
+  [[1.25, 10.5, 0.5, 0], [1.5, 12.5, 0.75, 2]].forEach((row, index) => {
+    const base = 5760 + index * 28;
+    view.setFloat64(base, row[0], false);
+    view.setFloat64(base + 8, row[1], false);
+    view.setFloat64(base + 16, row[2], false);
+    view.setInt32(base + 24, row[3], false);
+  });
+
+  const fetcher: typeof fetch = async (input, init) => {
+    if (init?.body) return jsonResponse({ data: [{
+      dataRights: 'PUBLIC', dataURI: 'mast:JWST/x1d', productFilename: 'jw01234_x1d.fits', size: file.byteLength,
+    }] });
+    const match = /^bytes=(\\d+)-(\\d+)$/.exec(new Headers(init?.headers).get('range') || '');
+    assert.ok(match);
+    const start = Number(match[1]);
+    const end = Math.min(Number(match[2]), file.byteLength - 1);
+    return new Response(file.slice(start, end + 1), {
+      status: 206,
+      headers: { 'Content-Range': `bytes ${start}-${end}/${file.byteLength}` },
+    });
+  };
+  const result = await getPublicFitsSpectrumPreview('12345', '0', fetcher);
+  assert.equal(result.spectrum.rowCount, 2);
+  assert.equal(result.spectrum.wavelengthUnit, 'um');
+  assert.equal(result.spectrum.fluxUnit, 'Jy');
+  assert.deepEqual(result.spectrum.points[0], { wavelength: 1.25, flux: 10.5, uncertainty: 0.5, dataQuality: 0 });
+  assert.match(result.displayNotice, /public JWST X1D/);
+});
+
+test('rejects non-X1D products for spectrum extraction', async () => {
+  const fetcher: typeof fetch = async () => jsonResponse({ data: [{
+    dataRights: 'PUBLIC', dataURI: 'mast:JWST/image', productFilename: 'jw01234_image.fits',
+  }] });
+  await assert.rejects(() => getPublicFitsSpectrumPreview('12345', '0', fetcher), /X1D/);
 });
