@@ -191,3 +191,14 @@ The following workstreams are being advanced on this protected branch; none is d
 4. **Collaboration roles:** add explicit owner/editor/viewer capabilities, member removal, and audit-safe role transitions; prove each permission boundary in the Firebase Emulator.
 5. **Mobile performance:** profile constrained-device render paths, lazy-load heavy science modules, and measure memory, frame time, and battery/thermal behaviour on physical Android/iOS devices.
 6. **Release readiness:** close review findings, verify Preview deployment and live MAST/API/auth flows, and record acceptance evidence. Production release still requires separate explicit approval.
+
+
+## Public JWST X1D spectrum ingestion — 29 November 2026
+
+- Added a bounded FITS BINTABLE decoder for scalar numeric columns commonly used in 1D spectra. It preserves wavelength/flux units, uncertainty values, and integer DQ flags.
+- Added a public-only MAST X1D extraction service and `/api/observations/:obsid/products/:productIndex/fits-spectrum-preview` endpoint. It requires an uncompressed `x1d` FITS product, scans a bounded number of HDUs, uses HTTP Range requests, and caps SCI table payloads at 8 MiB / 200,000 rows.
+- Added parser fixtures and service-level tests for valid spectra, unsupported formats, bounds, and non-X1D rejection.
+- Connected the spectroscopy explorer to the real-data endpoint. It can load a public spectrum by MAST observation ID and product index, display normalized observed flux, and retain the explicit teaching-simulation fallback. The displayed line is normalized for visualization; raw values and FITS units remain in the API payload.
+- The current decoder intentionally rejects vector/complex/string table columns and does not yet merge multiple spectral orders or exposures. DQ flags are surfaced but not interpreted as a science-quality mask; users must review them before scientific conclusions.
+
+**Verification:** CI is running for the updated branch. Live MAST acceptance with representative public X1D products remains required before calling this feature production-ready.
