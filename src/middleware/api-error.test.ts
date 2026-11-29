@@ -41,3 +41,15 @@ test('forwards errors after response headers have been sent', () => {
   const result = invoke(error, true);
   assert.equal(result.forwarded, error);
 });
+
+test('exposes explicitly safe MAST errors and preserves upstream status', () => {
+  const result = invoke({ statusCode: 504, expose: true, message: 'The MAST archive request timed out. Please try again.' });
+  assert.equal(result.statusCode, 504);
+  assert.deepEqual(result.body, { error: 'The MAST archive request timed out. Please try again.' });
+});
+
+test('does not expose arbitrary upstream 5xx error messages', () => {
+  const result = invoke({ statusCode: 502, message: 'upstream secret token' });
+  assert.equal(result.statusCode, 500);
+  assert.deepEqual(result.body, { error: 'Internal server error' });
+});
