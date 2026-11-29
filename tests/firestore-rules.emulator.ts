@@ -91,6 +91,32 @@ test('existing members cannot add another identity or transfer room ownership', 
   }));
 });
 
+
+test('only the room owner can revoke an invitation and revoked codes cannot be used', async () => {
+  const ownerDb = testEnv.authenticatedContext('invite-owner').firestore();
+  const roomId = 'revocable-room';
+  const inviteCode = 'FEDCBA9876543210FEDCBA98';
+  const batch = writeBatch(ownerDb);
+  batch.set(doc(ownerDb, 'collab_rooms', roomId), {
+    ownerUid: 'invite-owner', inviteCode, memberUids: ['invite-owner'],
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(ownerDb, 'collab_invites', inviteCode), {
+    roomId, ownerUid: 'invite-owner',
+    expiresAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000),
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+
+  const guestDb = testEnv.authenticatedContext('invite-guest').firestore();
+  await assertFails(updateDoc(doc(guestDb, 'collab_invites', inviteCode), { revokedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(ownerDb, 'collab_invites', inviteCode), { revokedAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(guestDb, 'collab_invites', inviteCode)));
+  await assertFails(updateDoc(doc(guestDb, 'collab_rooms', roomId), {
+    memberUids: arrayUnion('invite-guest'), updatedAt: serverTimestamp(),
+  }));
+});
+
 test('mission logs are readable and writable only by their immutable owner UID', async () => {
   const aliceDb = testEnv.authenticatedContext('alice').firestore();
   const bobDb = testEnv.authenticatedContext('bob').firestore();
