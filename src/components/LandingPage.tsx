@@ -236,6 +236,7 @@ interface FitsImagePayload {
     minimum: number; maximum: number; stretch: string;
     grayscaleBase64: string; bytesRead: number;
     wcs: Record<string, string | number | boolean>;
+    centerSkyCoordinate: { raDeg: number; decDeg: number; projection: 'TAN' } | null;
   };
 }
 
@@ -1171,6 +1172,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                                   <p className="mt-2 text-[10px] text-muted">
                                     {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.width.toLocaleString()} × {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.height.toLocaleString()} source pixels · {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.bitpix} BITPIX · {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.bunit || 'units unspecified'} · {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.bytesRead.toLocaleString()} bytes read
                                   </p>
+                                  {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.centerSkyCoordinate && (
+                                    <p className="mt-1 text-[10px] text-muted">
+                                      Approximate image-centre TAN WCS: RA {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.centerSkyCoordinate!.raDeg.toFixed(6)}°, Dec {fitsImagePreviews[String(observation.obsid) + ':' + productIndex].image.centerSkyCoordinate!.decDeg.toFixed(6)}°
+                                    </p>
+                                  )}
                                   <p className="mt-1 text-[10px] text-muted">{fitsImagePreviews[String(observation.obsid) + ':' + productIndex].displayNotice}</p>
                                 </div>
                               )}
