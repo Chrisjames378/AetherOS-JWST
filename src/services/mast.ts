@@ -227,6 +227,7 @@ export async function getPublicJwstProducts(
 import { parseFitsHeader, FITS_HEADER_PREVIEW_LIMIT_BYTES } from './fits.js';
 import { readResponseBytesBounded } from './bounded-response.js';
 import { parseFitsHduHeader, createFitsImagePreview, FITS_HDU_HEADER_LIMIT_BYTES, FITS_IMAGE_DATA_LIMIT_BYTES } from './fits-image.js';
+import { parseFitsBinarySpectrum, FITS_TABLE_DATA_LIMIT_BYTES, type FitsSpectrum } from './fits-bintable.js';
 
 export interface PublicFitsHeaderResult {
   source: 'MAST / Space Telescope Science Institute';
@@ -435,5 +436,98 @@ export async function getPublicFitsImagePreview(
     dataRights: 'PUBLIC',
     displayNotice: 'Bounded grayscale FITS preview with linear min/max stretch. This is a visual preview, not calibrated scientific analysis.',
     image,
+  };
+}
+
+
+export interface PublicFitsSpectrumPreviewResult {
+  source: 'MAST / Space Telescope Science Institute';
+  obsid: number;
+  productFilename: string;
+  dataRights: 'PUBLIC';
+  displayNotice: string;
+  spectrum: FitsSpectrum;
+}
+
+/** Extract a calibrated 1D spectrum from a public JWST X1D FITS binary table. */
+export async function getPublicFitsSpectrumPreview(
+  obsidInput: unknown,
+  productIndexInput: unknown,
+  fetcher: typeof fetch = fetch
+): Promise<PublicFitsSpectrumPreviewResult> {
+  const products = await getPublicJwstProducts(obsidInput, fetcher);
+  const rawIndex = typeof productIndexInput === 'string' ? productIndexInput.trim() : String(productIndexInput ?? '');
+  if (!/^\\d{1,2}$/.test(rawIndex)) throw new MastSearchError('A valid product index is required.', 400);
+  const product = products.products[Number(rawIndex)];
+  if (!product) throw new MastSearchError('The requested public product was not found.', 404);
+  if (!/\\.fits$/i.test(product.productFilename) || !/x1d/i.test(product.productFilename)) {
+    throw new MastSearchError('Spectrum preview currently supports uncompressed JWST X1D .fits products only.', 415);
+  }
+
+  const url = new URL('https://mast.stsci.edu/api/v0.1/Download/file');
+  url.searchParams.set('uri', product.dataURI);
+  const readRange = async (start: number, maxBytes: number) => {
+    const end = start + maxBytes - 1;
+    let response: Response;
+    try {
+      response = await fetcher(url, {
+        headers: { Range: `bytes=${start}-${end}`, Accept: 'application/fits, application/octet-stream' },
+        signal: AbortSignal.timeout(20000),
+      });
+    } catch {
+      throw new MastSearchError('The MAST spectrum download is temporarily unavailable.', 502);
+    }
+    if (response.status !== 206) throw new MastSearchError('MAST did not honour the bounded spectrum byte-range request.', 502);
+    const match = /^bytes (\\d+)-(\\d+)\\/(\\d+)$/i.exec(response.headers.get('content-range') || '');
+    if (!match) throw new MastSearchError('MAST returned an invalid spectrum byte range.', 502);
+    const rangeStart = Number(match[1]), rangeEnd = Number(match[2]), total = Number(match[3]);
+    if (rangeStart !== start || rangeEnd < rangeStart || rangeEnd > end || !Number.isSafeInteger(total) || total <= rangeEnd) {
+      throw new MastSearchError('MAST returned a spectrum range outside the requested bounds.', 502);
+    }
+    let bytes: Uint8Array;
+    try { bytes = await readResponseBytesBounded(response, maxBytes); }
+    catch { throw new MastSearchError('MAST returned an oversized spectrum range.', 502); }
+    if (bytes.byteLength !== rangeEnd - rangeStart + 1) throw new MastSearchError('MAST returned an incomplete spectrum range.', 502);
+    return { bytes, total };
+  };
+
+  let offset = 0;
+  let fileSize = 0;
+  let selected: { header: ReturnType<typeof parseFitsHduHeader>; dataOffset: number } | null = null;
+  for (let index = 0; index < 32; index += 1) {
+    const result = await readRange(offset, FITS_HDU_HEADER_LIMIT_BYTES);
+    fileSize = result.total;
+    let header: ReturnType<typeof parseFitsHduHeader>;
+    try { header = parseFitsHduHeader(result.bytes); }
+    catch { throw new MastSearchError('The X1D FITS product contains an unreadable or oversized HDU header.', 422); }
+    if (offset === 0 && header.values.SIMPLE !== true) throw new MastSearchError('The selected product is not a standard FITS file.', 422);
+    const extension = String(header.values.XTENSION || '').trim().toUpperCase();
+    if (extension === 'BINTABLE' && header.extensionName === 'SCI') {
+      selected = { header, dataOffset: offset + header.headerBytes };
+      break;
+    }
+    const next = offset + header.headerBytes + Math.ceil(header.dataBytes / 2880) * 2880;
+    if (!Number.isSafeInteger(next) || next <= offset || next >= fileSize) break;
+    offset = next;
+  }
+  if (!selected) throw new MastSearchError('No SCI binary-table extension was found in this X1D product.', 415);
+  if (selected.header.dataBytes < 1 || selected.header.dataBytes > FITS_TABLE_DATA_LIMIT_BYTES ||
+      selected.dataOffset + selected.header.dataBytes > fileSize) {
+    throw new MastSearchError('The X1D spectrum table exceeds the 8 MiB preview limit.', 413);
+  }
+  const data = await readRange(selected.dataOffset, selected.header.dataBytes);
+  if (data.bytes.byteLength !== selected.header.dataBytes) throw new MastSearchError('The X1D spectrum table is incomplete.', 502);
+  let spectrum: FitsSpectrum;
+  try { spectrum = parseFitsBinarySpectrum(data.bytes, selected.header); }
+  catch (error) {
+    throw new MastSearchError(error instanceof Error ? error.message : 'The X1D spectrum could not be decoded.', 422);
+  }
+  return {
+    source: 'MAST / Space Telescope Science Institute',
+    obsid: products.obsid,
+    productFilename: product.productFilename,
+    dataRights: 'PUBLIC',
+    displayNotice: 'Extracted from a public JWST X1D SCI binary table. Flux and wavelength units are preserved from FITS column metadata; DQ flags are retained and must be considered before scientific interpretation.',
+    spectrum,
   };
 }
