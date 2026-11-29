@@ -162,3 +162,12 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 - Added unit tests for wavelength mapping, filter metadata/envelopes, and bounded illustrative flux.
 
 **Scientific limitation:** this is still a teaching simulation. The next spectroscopy milestone is ingestion of actual public MAST spectral products (including 1D extracted spectra) with unit, wavelength-grid, uncertainty, quality-flag, and provenance handling before displaying any measured flux.
+## FITS WCS centre-coordinate support — 29 November 2026
+
+- Added a conservative FITS WCS conversion utility for the common `RA---TAN` / `DEC--TAN` projection.
+- Supports a complete CD matrix or CDELT with optional PC matrix, using FITS one-based reference pixels and gnomonic projection.
+- Returns no coordinate when metadata is incomplete, singular, unsupported, or invalid; it does not guess or silently substitute observation target coordinates.
+- FITS image preview responses now include an optional computed image-centre sky coordinate and the landing page displays it when available.
+- Added tests for reference-pixel identity, RA wrap-around, PC/CDELT handling, and unsupported/singular metadata.
+
+**Scope limitation:** this does not yet implement SIP distortion, alternate WCS versions, non-TAN projections, or full astrometric validation. Coordinates are only shown for the supported TAN form.
