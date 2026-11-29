@@ -37,7 +37,7 @@ interface ChatMessage {
 const DEFAULT_MESSAGES: ChatMessage[] = [
   {
     role: 'analyst',
-    text: 'AetherOS Observatory Analyst online. Telemetry feeds locked to Sun–Earth L2 (1.5 million km). Ready for astrophysical inquiries or live telemetry analysis.',
+    text: 'AetherOS Observatory Analyst ready. L2 instrument and link indicators are simulated locally; no live spacecraft telemetry is connected.',
   },
 ];
 
@@ -237,12 +237,13 @@ export const AnalystPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
 
   return (
     <aside className="pointer-events-auto mb-3 flex max-h-[82vh] sm:max-h-[85vh] w-full max-w-xl flex-col self-start border border-line bg-surface/95 backdrop-blur-md shadow-2xl rounded overflow-hidden">
+      <div role="note" className="px-3 py-2 border-b border-amber-500/30 bg-amber-950/30 text-[10px] leading-relaxed text-amber-200">DEMO METRICS — charts, temperatures, subsystem states, and generated readings are illustrative local values, not JWST telemetry or measured observations.</div>
       {/* 1. HEADER */}
       <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-line bg-bg/50">
         <div className="flex items-center space-x-2">
           <Bot className="w-4 h-4 text-flare animate-pulse" />
           <h2 className="font-mono text-xs tracking-widest text-flare font-bold">
-            OBSERVATORY ANALYST & TELEMETRY
+            OBSERVATORY ANALYST · DEMO METRICS
           </h2>
         </div>
         <button
@@ -266,7 +267,7 @@ export const AnalystPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
           }`}
         >
           <Activity className="w-3.5 h-3.5" />
-          Telemetry Metrics
+          Simulated Metrics
         </button>
 
         <button
@@ -310,7 +311,7 @@ export const AnalystPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
                   }`}
                 />
                 <span className="font-semibold text-fg text-[11px]">
-                  JWST LIVE SUBSYSTEM FEED (L2)
+                  SIMULATED JWST SUBSYSTEM METRICS (L2)
                 </span>
               </div>
 
@@ -325,7 +326,7 @@ export const AnalystPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
                   }`}
                 >
                   <RefreshCw className={`w-2.5 h-2.5 ${isLiveStreaming ? 'animate-spin' : ''}`} />
-                  {isLiveStreaming ? 'LIVE TICKING' : 'PAUSED'}
+                  {isLiveStreaming ? 'SIMULATION RUNNING' : 'PAUSED'}
                 </button>
               </div>
             </div>
@@ -608,7 +609,7 @@ export const AnalystPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             <div>
               <h3 className="text-sm font-semibold text-fg">Astrophysics Intelligence</h3>
               <p className="text-xs text-muted mt-0.5">
-                Query observation physics. Responses use active telemetry and bench state.
+                Query observation physics. Responses use the current simulated metrics and bench state.
               </p>
             </div>
 
@@ -623,7 +624,7 @@ export const AnalystPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
                 </div>
               ))}
               {isThinking && (
-                <p className="font-mono text-xs text-muted animate-pulse">Reading telemetry bench...</p>
+                <p className="font-mono text-xs text-muted animate-pulse">Reading simulated metrics...</p>
               )}
             </div>
 

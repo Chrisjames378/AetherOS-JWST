@@ -3,7 +3,7 @@
   <head>
     <script>
       (function() {
-        window.__wsState = { readyState: 1, label: 'CONNECTED' };
+        window.__wsState = { readyState: 3, label: 'DISCONNECTED' };
 
         function emitWsState(state) {
           window.__wsState = state;
@@ -62,7 +62,7 @@
           window.WebSocket = safeWebSocket;
         }
         
-        emitWsState({ readyState: 1, label: 'CONNECTED' });
+        emitWsState({ readyState: 3, label: 'DISCONNECTED' });
 
         // 2. Global console error/warn filter & window event shield
         const origErr = console.error;
@@ -107,9 +107,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>AetherOS: JWST</title>
-    <meta name="description" content="Research-grade NASA James Webb Space Telescope (JWST) telemetry, 360° orbital flight simulator, solar MHD flare engine, exoplanet transit light curve inversion, multi-band spectroscopy, gravitational lensing, and FITS data exporter." />
+    <meta name="description" content="Independent JWST-inspired observatory simulator with orbital visualisation, astrophysics tools, spectroscopy concepts, and FITS workflows. Not affiliated with or operated by NASA, ESA, CSA, or STScI." />
     <meta property="og:title" content="AetherOS: JWST" />
-    <meta property="og:description" content="Research-grade NASA James Webb Space Telescope (JWST) telemetry, 360° orbital flight simulator, solar MHD flare engine, exoplanet transit light curve inversion, multi-band spectroscopy, gravitational lensing, and FITS data exporter." />
+    <meta property="og:description" content="Independent JWST-inspired observatory simulator and astrophysics research toolkit. Not affiliated with or operated by NASA, ESA, CSA, or STScI." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#0b0e14" />
@@ -118,7 +118,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="AetherOS" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Orbitron:wght@400;600;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">

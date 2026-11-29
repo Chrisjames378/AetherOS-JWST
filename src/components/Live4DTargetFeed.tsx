@@ -149,7 +149,7 @@ export const Live4DTargetFeed: React.FC<Live4DTargetFeedProps> = ({
           <span className="h-2 w-2 rounded-full bg-signal shrink-0" />
           <div className="min-w-0">
             <div className="text-[10px] font-bold tracking-wider text-signal uppercase truncate">
-              LIVE 4D TARGET FEED · {target.instrument}
+              SIMULATED 4D TARGET FEED · {target.instrument}
             </div>
             <div className="text-[11px] font-bold text-fg truncate">
               {target.name}
@@ -162,7 +162,7 @@ export const Live4DTargetFeed: React.FC<Live4DTargetFeedProps> = ({
             type="button"
             onClick={() => setIsCollapsed((c) => !c)}
             className="p-1 text-muted hover:text-fg hover:bg-raised rounded transition-colors"
-            title={isCollapsed ? 'Expand Live 4D Feed' : 'Minimize Live 4D Feed'}
+            title={isCollapsed ? 'Expand 4D Target Simulation' : 'Minimize 4D Target Simulation'}
           >
             {isCollapsed ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
           </button>

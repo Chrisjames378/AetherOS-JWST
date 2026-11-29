@@ -1,0 +1,98 @@
+name: AetherOS CI
+
+on:
+  push:
+    branches:
+      - main
+      - "aetheros-jwst/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aetheros-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: TypeScript, tests, build and runtime smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Install dependencies and refresh the lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun install
+          BRANCH="${{ github.event.pull_request.head.ref || github.ref_name }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- bun.lock; then
+            cp bun.lock /tmp/aetheros-bun.lock
+            git fetch origin "${BRANCH}"
+            git reset --hard FETCH_HEAD
+            cp /tmp/aetheros-bun.lock bun.lock
+            if ! git diff --quiet -- bun.lock; then
+              git add bun.lock
+              git commit -m "chore: refresh lockfile for patched dependencies"
+              git push origin "HEAD:${BRANCH}"
+            fi
+          fi
+      - name: Type-check
+        run: bun run lint
+      - name: Verify Astronomy Engine CommonJS runtime entry
+        run: node -e "const astronomy = require('astronomy-engine'); if (typeof astronomy.SearchGlobalSolarEclipse !== 'function' || typeof astronomy.NextLunarEclipse !== 'function') process.exit(1); console.log('Astronomy Engine CommonJS export loaded.');"
+      - name: Run automated tests
+        run: bun run test
+      - name: Set up Java 21 for Firestore Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test Firestore security rules in the Emulator
+        run: bunx firebase-tools emulators:exec --only firestore --project demo-aetheros-jwst "bun run test:firestore"
+      - name: Build production assets
+        run: bun run build
+      - name: Smoke-test production server and health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          PORT=4173 bun run start > /tmp/aetheros-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/api/health > /tmp/aetheros-health.json; then
+              break
+            fi
+            sleep 1
+          done
+          node -e "const h=require('/tmp/aetheros-health.json'); if(h.status!=='ok'||h.service!=='aetheros-jwst-api') process.exit(1); console.log('Health endpoint verified:', h.service, h.version)"
+          curl --fail --silent http://127.0.0.1:4173/ | grep -qi '<html'
+          echo "Production homepage and API health smoke tests passed."
+
+  security:
+    name: Dependency and secret scanning
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Resolve patched dependency graph
+        run: bun install
+      - name: Scan dependencies and repository configuration
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" aquasec/trivy:0.76.2 fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs /repo/public --exit-code 1 /repo
+      - name: Scan working tree for committed secrets
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.24.3 detect --source=/repo --config=/repo/.gitleaks.toml --no-git --redact --verbose --report-format json --report-path=/tmp/gitleaks-report.json --exit-code 1 || { cat /tmp/gitleaks-report.json 2>/dev/null || true; exit 1; }

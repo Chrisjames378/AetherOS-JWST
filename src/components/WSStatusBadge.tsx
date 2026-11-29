@@ -14,7 +14,7 @@ declare global {
 
 export const WSStatusBadge: React.FC = () => {
   const [status, setStatus] = useState<WSStatus>(
-    () => window.__wsState || { readyState: 1, label: 'CONNECTED' }
+    () => window.__wsState || { readyState: 3, label: 'DISCONNECTED' }
   );
 
   useEffect(() => {
@@ -62,7 +62,7 @@ export const WSStatusBadge: React.FC = () => {
         <WifiOff className="w-3.5 h-3.5 text-amber-400" />
       )}
       <span className="font-bold uppercase tracking-wider text-[11px]">
-        {isConnected ? 'WS CONNECTED' : 'WS RECONNECTING'}
+        {isConnected ? 'WS CONNECTED' : status.readyState === 0 ? 'WS CONNECTING' : 'WS DISCONNECTED'}
       </span>
     </div>
   );

@@ -1,20 +1,105 @@
 import express from 'express';
-import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { FunctionDeclaration, GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import * as Astronomy from 'astronomy-engine';
-import { requireAuth, AuthRequest } from './src/middleware/auth.ts';
-import { getOrCreateUser, getUserObservations, addObservation } from './src/db/users.ts';
+import { createRequire } from 'node:module';
+import type * as AstronomyTypes from 'astronomy-engine';
+import { requireAuth } from './src/middleware/auth.js';
+import type { AuthRequest } from './src/middleware/auth.js';
+import { getOrCreateUser, getUserObservations, addObservation } from './src/db/users.js';
+import { navigatorRateLimit, voiceRateLimit, publicArchiveRateLimit, validateAiRequest } from './src/middleware/ai-protection.js';
+import { navigatorAiBudget, voiceAiBudget, getAiBudgetStatus } from './src/middleware/ai-budget.js';
+import { apiErrorHandler } from './src/middleware/api-error.js';
+import { parseObservationInput } from './src/middleware/observation-validation.js';
+import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview, getPublicFitsImagePreview, getPublicFitsSpectrumPreview } from './src/services/mast.js';
+
+const require = createRequire(import.meta.url);
+// Force the package's CommonJS export so Vercel's Express function bundle does
+// not try to load the ESM-only subpath through its CommonJS runtime wrapper.
+const Astronomy = require('astronomy-engine') as typeof import('astronomy-engine');
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const server = http.createServer(app);
-const PORT = process.env.PORT || 3000;
+app.set('trust proxy', process.env.VERCEL === '1' ? 1 : false);
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '256kb' }));
+
+// Liveness endpoint. Integration flags report configuration only; they do not
+// claim that external services or database connections have been verified.
+app.get('/api/health', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    status: 'ok',
+    service: 'aetheros-jwst-api',
+    version: process.env.APP_VERSION || process.env.npm_package_version || '0.0.0',
+    uptimeSeconds: Math.floor(process.uptime()),
+    generatedAt: new Date().toISOString(),
+    integrations: {
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      postgresConfigured: Boolean(process.env.DATABASE_URL || process.env.SQL_HOST),
+      aiBudgetScope: getAiBudgetStatus().store,
+      aiBudget: getAiBudgetStatus(),
+    },
+  });
+});
+ 
+// Search public JWST observation metadata through the official STScI MAST archive.
+app.get('/api/observations/search', publicArchiveRateLimit, async (req, res, next) => {
+  try {
+    const result = await searchPublicJwstObservations(req.query.target);
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+// Retrieve only explicitly public products for one MAST observation.
+app.get('/api/observations/:obsid/products', publicArchiveRateLimit, async (req, res, next) => {
+  try {
+    const result = await getPublicJwstProducts(req.params.obsid);
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+// Preview only the first 64 KiB of a public FITS product header; never proxy image payloads.
+app.get('/api/observations/:obsid/products/:productIndex/fits-header', publicArchiveRateLimit, async (req, res, next) => {
+  try {
+    const result = await getPublicFitsHeaderPreview(req.params.obsid, req.params.productIndex);
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Render a small grayscale preview from a real public 2D FITS image extension.
+app.get('/api/observations/:obsid/products/:productIndex/fits-image-preview', publicArchiveRateLimit, async (req, res, next) => {
+  try {
+    const result = await getPublicFitsImagePreview(req.params.obsid, req.params.productIndex);
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+ // Extract a real calibrated 1D spectrum from a public JWST X1D FITS product.
+app.get('/api/observations/:obsid/products/:productIndex/fits-spectrum-preview', publicArchiveRateLimit, async (req, res, next) => {
+  try {
+    const result = await getPublicFitsSpectrumPreview(req.params.obsid, req.params.productIndex);
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
 
 // Initialize GoogleGenAI on server with User-Agent header for telemetry
 const ai = new GoogleGenAI({
@@ -142,7 +227,7 @@ app.post('/api/auth/sync', requireAuth, async (req: AuthRequest, res) => {
     res.json({ success: true, user: dbUser });
   } catch (error: any) {
     console.error('Failed to sync user with database:', error);
-    res.status(500).json({ error: error.message || 'Failed to sync user' });
+    res.status(500).json({ error: 'Failed to sync user. Please try again later.' });
   }
 });
 
@@ -155,25 +240,25 @@ app.get('/api/observations', requireAuth, async (req: AuthRequest, res) => {
     res.json({ observations: logs });
   } catch (error: any) {
     console.error('Failed to fetch observations:', error);
-    res.status(500).json({ error: error.message || 'Failed to fetch observations' });
+    res.status(500).json({ error: 'Failed to fetch observations. Please try again later.' });
   }
 });
 
 app.post('/api/observations', requireAuth, async (req: AuthRequest, res) => {
   try {
     if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-    const { targetName, targetId, category, notes, wavelengthBand, snrRatio } = req.body;
-
-    if (!targetName || !notes) {
-      return res.status(400).json({ error: 'Target name and notes are required' });
+    const parsed = parseObservationInput(req.body);
+    if (parsed.ok === false) {
+      return res.status(400).json({ error: parsed.error });
     }
 
+    const { targetName, targetId, category, notes, wavelengthBand, snrRatio } = parsed.value;
     const dbUser = await getOrCreateUser(req.user.uid, req.user.email || '');
     const log = await addObservation(
       dbUser.id,
       targetName,
-      targetId || 'jwst_target',
-      category || 'astronomy',
+      targetId,
+      category,
       notes,
       wavelengthBand,
       snrRatio
@@ -181,12 +266,12 @@ app.post('/api/observations', requireAuth, async (req: AuthRequest, res) => {
     res.json({ success: true, observation: log });
   } catch (error: any) {
     console.error('Failed to save observation:', error);
-    res.status(500).json({ error: error.message || 'Failed to save observation' });
+    res.status(500).json({ error: 'Failed to save observation. Please try again later.' });
   }
 });
 
 // 3. Real-Time Gemini Space Navigator & Live Telemetry Guide
-app.post('/api/gemini/navigator', async (req, res) => {
+app.post('/api/gemini/navigator', navigatorRateLimit, validateAiRequest, navigatorAiBudget.middleware, async (req, res) => {
   try {
     const { prompt, conversationHistory, appContext } = req.body;
 
@@ -224,6 +309,7 @@ app.post('/api/gemini/navigator', async (req, res) => {
         tools,
         toolConfig: { includeServerSideToolInvocations: true },
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        maxOutputTokens: 768,
       },
     });
 
@@ -290,14 +376,12 @@ app.post('/api/gemini/navigator', async (req, res) => {
     });
   } catch (error: any) {
     console.error('Gemini Navigator API error:', error);
-    res.status(error?.status || 500).json({
-      error: error?.message || 'Failed to process real-time AI request',
-    });
+    res.status(502).json({ error: 'The AI request could not be completed. Please try again later.' });
   }
 });
 
 // 4. Gemini Voice Assistant Endpoint (upgraded to gemini-4-hydrogen)
-app.post('/api/gemini/voice-assistant', async (req, res) => {
+app.post('/api/gemini/voice-assistant', voiceRateLimit, validateAiRequest, voiceAiBudget.middleware, async (req, res) => {
   try {
     const { prompt, conversationHistory, systemPrompt } = req.body;
 
@@ -320,6 +404,7 @@ app.post('/api/gemini/voice-assistant', async (req, res) => {
       config: {
         systemInstruction: systemPrompt || defaultSystem,
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        maxOutputTokens: 256,
       },
     });
 
@@ -328,7 +413,7 @@ app.post('/api/gemini/voice-assistant', async (req, res) => {
     });
   } catch (error: any) {
     console.error('Gemini Voice API error:', error);
-    res.status(500).json({ error: error.message || 'Failed to process voice request' });
+    res.status(502).json({ error: 'The voice assistant request could not be completed. Please try again later.' });
   }
 });
 
@@ -492,7 +577,7 @@ app.get('/api/space/upcoming-events', async (_req, res) => {
     }
 
     // C. Planetary Oppositions & Tight Conjunctions / Multi-Planet Alignments
-    const oppositionTargets: Array<{ body: Astronomy.Body; id: string; name: string }> = [
+    const oppositionTargets: Array<{ body: AstronomyTypes.Body; id: string; name: string }> = [
       { body: Astronomy.Body.Mars, id: 'mars', name: 'Mars' },
       { body: Astronomy.Body.Jupiter, id: 'jupiter', name: 'Jupiter' },
       { body: Astronomy.Body.Saturn, id: 'saturn', name: 'Saturn' },
@@ -517,7 +602,7 @@ app.get('/api/space/upcoming-events', async (_req, res) => {
       });
     }
 
-    const alignBodies: Array<{ body: Astronomy.Body; id: string; name: string }> = [
+    const alignBodies: Array<{ body: AstronomyTypes.Body; id: string; name: string }> = [
       { body: Astronomy.Body.Mercury, id: 'mercury', name: 'Mercury' },
       { body: Astronomy.Body.Venus, id: 'venus', name: 'Venus' },
       { body: Astronomy.Body.Mars, id: 'mars', name: 'Mars' },
@@ -630,21 +715,23 @@ app.get('/api/space/upcoming-events', async (_req, res) => {
   }
 });
 
-// Mount Vite middleware in development or serve static files in production
-if (process.env.NODE_ENV !== 'production') {
-  const { createServer: createViteServer } = await import('vite');
-  const vite = await createViteServer({
-    server: { middlewareMode: true, port: 3000, host: '0.0.0.0' },
-    appType: 'spa',
-  });
-  app.use(vite.middlewares);
-} else {
-  app.use(express.static(path.join(__dirname, 'dist')));
-  app.get('*', (_req, res) => {
-    res.sendFile(path.join(__dirname, 'dist', 'index.html'));
-  });
-}
-
-server.listen(PORT, () => {
-  console.log(`🚀 Server listening on http://0.0.0.0:${PORT}`);
+// Return JSON for unknown API routes instead of falling through to the SPA.
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API route not found' });
 });
+
+
+
+// Serve the production frontend from public/. Vercel serves these same files
+// from its CDN; this fallback supports standalone Node deployments and SPA routes.
+app.use(express.static(path.join(__dirname, 'public')));
+app.get('*', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+// Register last so malformed JSON and async route errors receive consistent JSON responses.
+app.use(apiErrorHandler);
+
+// Vercel imports this Express application as a serverless function.
+// Standalone listeners live in dev-server.ts so module import has no side effects.
+export default app;

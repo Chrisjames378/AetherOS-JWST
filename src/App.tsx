@@ -28,44 +28,42 @@ import {
   Menu,
   Calendar,
 } from 'lucide-react';
-import { CosmicCanvas } from './components/CosmicCanvas';
 import { FooterControls } from './components/FooterControls';
 import { ObjectDrawer } from './components/ObjectDrawer';
-import { DSNPanel } from './components/DSNPanel';
-import { UpcomingEventsPanel } from './components/UpcomingEventsPanel';
-import { OrbitBenchPanel } from './components/OrbitBenchPanel';
-import { AnalystPanel } from './components/AnalystPanel';
+import type { AIActionCommand, AetherAppContext } from './components/AetherAINavigator';
 import {
   JWSTLiveViewfinder,
   OBSERVATION_SCHEDULE,
   ScienceObservationTarget,
   resolveObservationTarget,
 } from './components/JWSTLiveViewfinder';
-import { Live4DTargetFeed } from './components/Live4DTargetFeed';
-import { JWSTMissionControl } from './components/JWSTMissionControl';
-import { AetherosPortalModal } from './components/AetherosPortalModal';
-import { CommercialSuiteModal } from './components/CommercialSuiteModal';
 import { WSStatusBadge } from './components/WSStatusBadge';
-import { VoiceAssistantModal } from './components/VoiceAssistantModal';
-import { MissionLogbookModal } from './components/MissionLogbookModal';
-import { PhysicsSandboxModal } from './components/PhysicsSandboxModal';
-import { MultiplayerCollab } from './components/MultiplayerCollab';
 import { GimbalHUD } from './components/GimbalHUD';
 import { LandingPage } from './components/LandingPage';
-import { FAQModal } from './components/FAQModal';
 import { haptics } from './utils/haptics';
-import {
-  AetherAINavigator,
-  AIActionCommand,
-  AetherAppContext,
-} from './components/AetherAINavigator';
 import { AuthBar } from './components/AuthBar';
-import { ModalWrapper } from './components/tools/ModalWrapper';
-import { FlareTool } from './components/tools/FlareTool';
-import { TransitTool } from './components/tools/TransitTool';
-import { SpectraTool } from './components/tools/SpectraTool';
-import { LensTool } from './components/tools/LensTool';
-import { FITSTool } from './components/tools/FITSTool';
+
+const CosmicCanvas = React.lazy(() => import('./components/CosmicCanvas').then((m) => ({ default: m.CosmicCanvas })));
+const DSNPanel = React.lazy(() => import('./components/DSNPanel').then((m) => ({ default: m.DSNPanel })));
+const UpcomingEventsPanel = React.lazy(() => import('./components/UpcomingEventsPanel').then((m) => ({ default: m.UpcomingEventsPanel })));
+const OrbitBenchPanel = React.lazy(() => import('./components/OrbitBenchPanel').then((m) => ({ default: m.OrbitBenchPanel })));
+const AnalystPanel = React.lazy(() => import('./components/AnalystPanel').then((m) => ({ default: m.AnalystPanel })));
+const Live4DTargetFeed = React.lazy(() => import('./components/Live4DTargetFeed').then((m) => ({ default: m.Live4DTargetFeed })));
+const JWSTMissionControl = React.lazy(() => import('./components/JWSTMissionControl').then((m) => ({ default: m.JWSTMissionControl })));
+const AetherosPortalModal = React.lazy(() => import('./components/AetherosPortalModal').then((m) => ({ default: m.AetherosPortalModal })));
+const CommercialSuiteModal = React.lazy(() => import('./components/CommercialSuiteModal').then((m) => ({ default: m.CommercialSuiteModal })));
+const VoiceAssistantModal = React.lazy(() => import('./components/VoiceAssistantModal').then((m) => ({ default: m.VoiceAssistantModal })));
+const MissionLogbookModal = React.lazy(() => import('./components/MissionLogbookModal').then((m) => ({ default: m.MissionLogbookModal })));
+const PhysicsSandboxModal = React.lazy(() => import('./components/PhysicsSandboxModal').then((m) => ({ default: m.PhysicsSandboxModal })));
+const MultiplayerCollab = React.lazy(() => import('./components/MultiplayerCollab').then((m) => ({ default: m.MultiplayerCollab })));
+const FAQModal = React.lazy(() => import('./components/FAQModal').then((m) => ({ default: m.FAQModal })));
+const AetherAINavigator = React.lazy(() => import('./components/AetherAINavigator').then((m) => ({ default: m.AetherAINavigator })));
+const ModalWrapper = React.lazy(() => import('./components/tools/ModalWrapper').then((m) => ({ default: m.ModalWrapper })));
+const FlareTool = React.lazy(() => import('./components/tools/FlareTool').then((m) => ({ default: m.FlareTool })));
+const TransitTool = React.lazy(() => import('./components/tools/TransitTool').then((m) => ({ default: m.TransitTool })));
+const SpectraTool = React.lazy(() => import('./components/tools/SpectraTool').then((m) => ({ default: m.SpectraTool })));
+const LensTool = React.lazy(() => import('./components/tools/LensTool').then((m) => ({ default: m.LensTool })));
+const FITSTool = React.lazy(() => import('./components/tools/FITSTool').then((m) => ({ default: m.FITSTool })));
 import { soundscape } from './utils/soundSynthesizer';
 import { computeCelestialPosition } from './utils/orbitalMath';
 import { getFullTravelMetrics } from './utils/distanceCalculator';
@@ -166,8 +164,19 @@ export default function App() {
   useEffect(() => {
     let animId = 0;
     let lastTick = performance.now();
+    let disposed = false;
+
+    // Do not keep a high-frequency simulation loop alive while the tab is hidden.
+    const stop = () => {
+      if (animId) cancelAnimationFrame(animId);
+      animId = 0;
+    };
 
     const tick = (now: number) => {
+      if (disposed || document.visibilityState === 'hidden') {
+        stop();
+        return;
+      }
       const dt = Math.min((now - lastTick) / 1000, 0.1);
       lastTick = now;
 
@@ -179,8 +188,21 @@ export default function App() {
       animId = requestAnimationFrame(tick);
     };
 
-    animId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(animId);
+    const handleVisibility = () => {
+      stop();
+      lastTick = performance.now();
+      if (!disposed && document.visibilityState === 'visible') {
+        animId = requestAnimationFrame(tick);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    if (document.visibilityState === 'visible') animId = requestAnimationFrame(tick);
+    return () => {
+      disposed = true;
+      stop();
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   // Keyboard shortcuts: 'H' toggles Zen HUD mode; '/' opens AI Guide; Escape closes dropdowns
@@ -553,6 +575,7 @@ export default function App() {
 
       {/* 1. THREE.JS 3D COSMIC CANVAS (OBSERVATORY VIEW) */}
       {viewMode === 'observatory' && (
+      <React.Suspense fallback={<div className="fixed inset-0 z-0 bg-bg flex items-center justify-center text-xs text-muted font-mono">Loading 3D observatory…</div>}>
       <CosmicCanvas
         currentTimeMs={currentTimeMs}
         showOrbits={showOrbits}
@@ -568,6 +591,7 @@ export default function App() {
         targetFlyNonce={targetFlyNonce}
         hudVisible={hudVisible}
       />
+      </React.Suspense>
       )}
 
       {/* ZEN HUD RESTORE BUTTON */}
@@ -1195,6 +1219,7 @@ export default function App() {
       </div>
       )}
 
+      <React.Suspense fallback={<div className="fixed inset-0 z-[100] flex items-center justify-center bg-bg/80 text-xs text-muted font-mono">Loading observatory module…</div>}>
       {/* 3. MODAL RESEARCH TOOL DIALOGS & AETHEROS (OBSERVATORY VIEW) */}
       {viewMode === 'observatory' && activeModal === 'aetheros_portal' && (
         <AetherosPortalModal
@@ -1298,7 +1323,7 @@ export default function App() {
       )}
 
       {viewMode === 'observatory' && activeModal === 'collab' && (
-        <ModalWrapper title="Observatory Collaboration Room" onClose={() => setActiveModal(null)}>
+        <ModalWrapper title="Collaboration Room — Demo Mode" onClose={() => setActiveModal(null)}>
           <MultiplayerCollab />
         </ModalWrapper>
       )}
@@ -1351,6 +1376,7 @@ export default function App() {
           onClose={() => setIsAIGuideOpen(false)}
         />
       )}
+      </React.Suspense>
     </div>
   );
 }

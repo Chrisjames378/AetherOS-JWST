@@ -1,5 +1,5 @@
 import { relations } from 'drizzle-orm';
-import { integer, pgTable, serial, text, timestamp } from 'drizzle-orm/pg-core';
+import { date, integer, pgTable, primaryKey, serial, text, timestamp } from 'drizzle-orm/pg-core';
 
 // 1. Users Table (Linked to Firebase Auth UID)
 export const users = pgTable('users', {
@@ -59,3 +59,13 @@ export const customTargetsRelations = relations(customTargets, ({ one }) => ({
     references: [users.id],
   }),
 }));
+
+
+// Shared UTC-day Gemini request counters. Create with the reviewed migration before enabling AI_BUDGET_STORE=postgres.
+export const aiUsageDaily = pgTable('ai_usage_daily', {
+  scope: text('scope').notNull(),
+  usageDate: date('usage_date', { mode: 'string' }).notNull(),
+  requestCount: integer('request_count').notNull().default(0),
+}, (table) => [
+  primaryKey({ columns: [table.scope, table.usageDate] }),
+]);

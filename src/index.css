@@ -46,3 +46,22 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #3c4b66;
 }
+
+
+/* Keyboard accessibility: keep focus visible across buttons, links and controls. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 3px;
+}
+
+/* Respect operating-system reduced-motion preferences without disabling user controls. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
