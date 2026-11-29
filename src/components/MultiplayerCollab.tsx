@@ -22,6 +22,7 @@ interface RoomRecord {
   ownerUid: string;
   inviteCode: string;
   memberUids: string[];
+  memberRoles: Record<string, 'owner' | 'editor' | 'viewer'>;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -81,7 +82,8 @@ export const MultiplayerCollab: React.FC = () => {
   const memberLabels = useMemo(() => (room?.memberUids || []).map((uid) => ({
     uid,
     label: uid === user?.uid ? 'You' : 'Observer ' + uid.slice(-5),
-  })), [room?.memberUids, user?.uid]);
+    role: room?.memberRoles?.[uid] || 'viewer',
+  })), [room?.memberUids, room?.memberRoles, user?.uid]);
 
   const createRoom = async () => {
     if (!user) return;
@@ -96,6 +98,7 @@ export const MultiplayerCollab: React.FC = () => {
         ownerUid: user.uid,
         inviteCode,
         memberUids: [user.uid],
+        memberRoles: { [user.uid]: 'owner' },
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -136,6 +139,7 @@ export const MultiplayerCollab: React.FC = () => {
       if (typeof invite.roomId !== 'string') throw new Error('This invitation is invalid.');
       await updateDoc(doc(db, 'collab_rooms', invite.roomId), {
         memberUids: arrayUnion(user.uid),
+        memberRoles: { ...(room?.memberRoles || {}), [user.uid]: 'viewer' },
         updatedAt: serverTimestamp(),
       });
       setRoomId(invite.roomId);
@@ -148,7 +152,7 @@ export const MultiplayerCollab: React.FC = () => {
 
   const sendMessage = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!user || !roomId || !messageInput.trim()) return;
+    if (!user || !roomId || !messageInput.trim() || !['owner', 'editor'].includes(room?.memberRoles?.[user.uid] || 'viewer')) return;
     const message = messageInput.trim().slice(0, 2000);
     setBusy(true);
     setError(null);
@@ -175,6 +179,41 @@ export const MultiplayerCollab: React.FC = () => {
       await updateDoc(doc(db, 'collab_invites', room.inviteCode), { revokedAt: serverTimestamp() });
     } catch (revokeError) {
       setError(revokeError instanceof Error ? revokeError.message : 'Unable to revoke this invitation.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setMemberRole = async (memberUid: string, role: 'editor' | 'viewer') => {
+    if (!user || !room || !isOwner || memberUid === room.ownerUid) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await updateDoc(doc(db, 'collab_rooms', roomId!), {
+        memberRoles: { ...room.memberRoles, [memberUid]: role },
+        updatedAt: serverTimestamp(),
+      });
+    } catch (roleError) {
+      setError(roleError instanceof Error ? roleError.message : 'Unable to update member permissions.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeMember = async (memberUid: string) => {
+    if (!user || !room || !isOwner || memberUid === room.ownerUid) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const memberRoles = { ...room.memberRoles };
+      delete memberRoles[memberUid];
+      await updateDoc(doc(db, 'collab_rooms', roomId!), {
+        memberUids: room.memberUids.filter((uid) => uid !== memberUid),
+        memberRoles,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (removeError) {
+      setError(removeError instanceof Error ? removeError.message : 'Unable to remove this member.');
     } finally {
       setBusy(false);
     }
@@ -215,7 +254,7 @@ export const MultiplayerCollab: React.FC = () => {
   return (
     <div className="mx-auto max-w-6xl space-y-4 font-mono text-fg">
       <div className="rounded border border-line bg-bg px-3 py-2 text-xs text-muted">
-        PRIVATE COLLABORATION · Firebase-authenticated members only · Invitation codes expire after 7 days · Maximum 100 recent notes displayed
+        PRIVATE COLLABORATION · Owner / editor / viewer roles · Invitees join as viewers · Invitation codes expire after 7 days · Maximum 100 recent notes displayed
       </div>
 
       {!roomId ? (
@@ -250,7 +289,15 @@ export const MultiplayerCollab: React.FC = () => {
             )}
             <div className="space-y-2 border-t border-line pt-3">
               <p className="text-xs font-bold">Members ({memberLabels.length})</p>
-              {memberLabels.map((member) => <p key={member.uid} className="text-xs text-muted">{member.label}</p>)}
+              {memberLabels.map((member) => (
+                <div key={member.uid} className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                  <span>{member.label} · {member.role}</span>
+                  {isOwner && member.uid !== room?.ownerUid && <span className="flex items-center gap-2">
+                    <button type="button" disabled={busy} onClick={() => setMemberRole(member.uid, member.role === 'editor' ? 'viewer' : 'editor')} className="underline decoration-dotted disabled:opacity-50">Make {member.role === 'editor' ? 'viewer' : 'editor'}</button>
+                    <button type="button" disabled={busy} onClick={() => removeMember(member.uid)} className="text-red-300 underline decoration-dotted disabled:opacity-50">Remove</button>
+                  </span>}
+                </div>
+              ))}
             </div>
             {isOwner && <p className="text-[10px] text-muted">You created this room. The owner account controls room lifecycle.</p>}
             <button type="button" onClick={leaveRoom} className="min-h-9 rounded border border-line px-3 text-xs text-muted hover:text-fg">Close room view</button>
@@ -273,6 +320,8 @@ export const MultiplayerCollab: React.FC = () => {
               </div>
             </div>
             <form onSubmit={sendMessage} className="flex gap-2 border-t border-line pt-3">
+              {(!room?.memberRoles?.[user.uid] || room.memberRoles[user.uid] === 'viewer') && <p className="w-full text-xs text-muted">Viewer access: you can read shared notes but cannot post.</p>}
+              {room?.memberRoles?.[user.uid] !== 'viewer' && <>
               <input value={messageInput} onChange={(event) => setMessageInput(event.target.value)} maxLength={2000} placeholder="Share a research note with this room…" className="min-h-10 min-w-0 flex-1 rounded border border-line bg-surface px-3 text-xs" />
               <button type="submit" disabled={busy || !messageInput.trim()} aria-label="Send shared note" className="inline-flex min-h-10 items-center gap-2 rounded bg-signal px-3 text-xs font-bold text-signal-ink disabled:opacity-50"><Send className="h-3.5 w-3.5" /> Send</button>
             </form>
