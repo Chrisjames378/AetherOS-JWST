@@ -11,7 +11,7 @@ import { navigatorRateLimit, voiceRateLimit, publicArchiveRateLimit, validateAiR
 import { navigatorAiBudget, voiceAiBudget, getAiBudgetStatus } from './src/middleware/ai-budget.js';
 import { apiErrorHandler } from './src/middleware/api-error.js';
 import { parseObservationInput } from './src/middleware/observation-validation.js';
-import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview, getPublicFitsImagePreview } from './src/services/mast.js';
+import { searchPublicJwstObservations, getPublicJwstProducts, getPublicFitsHeaderPreview, getPublicFitsImagePreview, getPublicFitsSpectrumPreview } from './src/services/mast.js';
 
 const require = createRequire(import.meta.url);
 // Force the package's CommonJS export so Vercel's Express function bundle does
@@ -82,6 +82,18 @@ app.get('/api/observations/:obsid/products/:productIndex/fits-header', publicArc
 app.get('/api/observations/:obsid/products/:productIndex/fits-image-preview', publicArchiveRateLimit, async (req, res, next) => {
   try {
     const result = await getPublicFitsImagePreview(req.params.obsid, req.params.productIndex);
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+ // Extract a real calibrated 1D spectrum from a public JWST X1D FITS product.
+app.get('/api/observations/:obsid/products/:productIndex/fits-spectrum-preview', publicArchiveRateLimit, async (req, res, next) => {
+  try {
+    const result = await getPublicFitsSpectrumPreview(req.params.obsid, req.params.productIndex);
     res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     res.json(result);
   } catch (error) {
