@@ -208,5 +208,6 @@ export function createFitsImagePreview(
     grayscaleBase64: Buffer.from(grayscale).toString('base64'),
     bytesRead: pixelBytes.byteLength,
     wcs,
+    centerSkyCoordinate: fitsTanPixelToWorld((width + 1) / 2, (height + 1) / 2, wcs),
   };
 }
