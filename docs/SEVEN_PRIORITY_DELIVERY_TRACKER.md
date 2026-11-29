@@ -152,3 +152,13 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 - Added `bun run test:postgres` and `docs/POSTGRES_DISPOSABLE_TESTING.md` with the safe execution procedure.
 
 **Important:** The integration verifier has not yet been run because no disposable PostgreSQL connection string was supplied to this workflow. Adding migration files does not apply them anywhere. Production remains untouched.
+## Spectroscopy explorer accuracy and provenance — 29 November 2026
+
+- Replaced the previous animated, hard-coded spectrum display with a wavelength-calibrated teaching explorer spanning 0.6–20 µm.
+- Selected filter channels now drive their own nominal centre wavelength and approximate envelope (F090W, F150W, F200W, F277W, F356W, F444W, F770W, F1130W, F1500W).
+- Schematic absorption markers are placed at 1.4, 4.3, and 15.0 µm on the same linear wavelength axis; the selected contrast control changes the illustrative profile.
+- Removed perpetual animation and redraw on resize/selection changes to reduce mobile CPU and battery use.
+- Added a visible disclosure that continuum/absorption curves are teaching simulations, filter widths are approximate, and no measured MAST spectrum, calibrated throughput curve, or atmospheric inference is being shown.
+- Added unit tests for wavelength mapping, filter metadata/envelopes, and bounded illustrative flux.
+
+**Scientific limitation:** this is still a teaching simulation. The next spectroscopy milestone is ingestion of actual public MAST spectral products (including 1D extracted spectra) with unit, wavelength-grid, uncertainty, quality-flag, and provenance handling before displaying any measured flux.
