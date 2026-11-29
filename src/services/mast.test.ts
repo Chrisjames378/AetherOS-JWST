@@ -93,6 +93,29 @@ test('returns only explicitly public MAST products for a valid observation ID', 
   assert.equal(result.products.some((p) => p.productFilename === 'private.fits'), false);
 });
 
+
+test('reports total public products separately when the returned list is capped', async () => {
+  const fetcher: typeof fetch = async () => jsonResponse({ data: Array.from({ length: 105 }, (_, index) => ({
+    dataRights: 'PUBLIC', dataURI: `mast:JWST/${index}`, productFilename: `product-${index}.fits`,
+  })) });
+  const result = await getPublicJwstProducts('12345', fetcher);
+  assert.equal(result.count, 100);
+  assert.equal(result.totalPublic, 105);
+  assert.equal(result.truncated, true);
+  assert.equal(result.products.length, 100);
+});
+
+test('does not count restricted or incomplete rows in the public product total', async () => {
+  const fetcher: typeof fetch = async () => jsonResponse({ data: [
+    { dataRights: 'PUBLIC', dataURI: 'mast:JWST/public.fits', productFilename: 'public.fits' },
+    { dataRights: 'EXCLUSIVE', dataURI: 'mast:JWST/private.fits', productFilename: 'private.fits' },
+    { dataRights: 'PUBLIC', productFilename: 'missing-uri.fits' },
+  ] });
+  const result = await getPublicJwstProducts('12345', fetcher);
+  assert.equal(result.totalPublic, 1);
+  assert.equal(result.truncated, false);
+});
+
 test('rejects malformed MAST observation IDs before making a request', async () => {
   let calls = 0;
   const fetcher: typeof fetch = async () => { calls += 1; return jsonResponse({ data: [] }); };
