@@ -1,3 +1,5 @@
+import { fitsTanPixelToWorld, type FitsSkyCoordinate } from './fits-wcs';
+
 export type FitsCardValue = string | number | boolean;
 
 export interface ParsedFitsHduHeader {
@@ -129,6 +131,7 @@ export interface FitsImagePreviewPixels {
   grayscaleBase64: string;
   bytesRead: number;
   wcs: Record<string, FitsCardValue>;
+  centerSkyCoordinate: FitsSkyCoordinate | null;
 }
 
 /**
@@ -187,7 +190,7 @@ export function createFitsImagePreview(
     }
   }
 
-  const wcsKeys = ['CTYPE1', 'CTYPE2', 'CUNIT1', 'CUNIT2', 'CRVAL1', 'CRVAL2', 'CRPIX1', 'CRPIX2', 'CDELT1', 'CDELT2', 'CD1_1', 'CD1_2', 'CD2_1', 'CD2_2'];
+  const wcsKeys = ['CTYPE1', 'CTYPE2', 'CUNIT1', 'CUNIT2', 'CRVAL1', 'CRVAL2', 'CRPIX1', 'CRPIX2', 'CDELT1', 'CDELT2', 'CD1_1', 'CD1_2', 'CD2_1', 'CD2_2', 'PC1_1', 'PC1_2', 'PC2_1', 'PC2_2'];
   const wcs: Record<string, FitsCardValue> = {};
   for (const key of wcsKeys) if (values[key] !== undefined) wcs[key] = values[key];
 
