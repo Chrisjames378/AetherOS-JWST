@@ -13,12 +13,26 @@ const GREEN_OPTIONS = ['F200W', 'F770W', 'F277W'];
 const BLUE_OPTIONS = ['F150W', 'F1130W', 'F090W'];
 
 type Channel = { name: string; color: string; fill: string };
+type RealSpectrum = { productFilename: string; displayNotice: string; spectrum: { wavelengthUnit: string | null; fluxUnit: string | null; points: Array<{ wavelength: number; flux: number; uncertainty: number | null; dataQuality: number | null }> } };
+function wavelengthToMicrons(value: number, unit: string | null): number {
+  const normalized = (unit || 'um').toLowerCase().replace(/[ _]/g, '');
+  if (['angstrom', 'angstroms', 'å', 'a'].includes(normalized)) return value / 10000;
+  if (['nm', 'nanometer', 'nanometers'].includes(normalized)) return value / 1000;
+  if (['m', 'meter', 'meters'].includes(normalized)) return value * 1e6;
+  if (normalized === 'mm') return value * 1000;
+  return value;
+}
 
 export const SpectraTool: React.FC = () => {
   const [redFilter, setRedFilter] = useState<string>('F444W');
   const [greenFilter, setGreenFilter] = useState<string>('F200W');
   const [blueFilter, setBlueFilter] = useState<string>('F150W');
   const [gain, setGain] = useState<number>(1);
+  const [obsid, setObsid] = useState('');
+  const [productIndex, setProductIndex] = useState('0');
+  const [realSpectrum, setRealSpectrum] = useState<RealSpectrum | null>(null);
+  const [loadingSpectrum, setLoadingSpectrum] = useState(false);
+  const [spectrumError, setSpectrumError] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const channels: Channel[] = [
@@ -97,18 +111,42 @@ export const SpectraTool: React.FC = () => {
         context.stroke();
       });
 
-      // This continuum is intentionally illustrative, not an observed JWST spectrum.
-      context.beginPath();
-      for (let i = 0; i <= 360; i += 1) {
-        const wavelength = SPECTRUM_MIN_UM + (i / 360) * (SPECTRUM_MAX_UM - SPECTRUM_MIN_UM);
-        const px = x(wavelength);
-        const py = y(illustrativeFluxAt(wavelength, gain));
-        if (i === 0) context.moveTo(px, py);
-        else context.lineTo(px, py);
+      if (realSpectrum) {
+        const points = realSpectrum.spectrum.points.map((point) => ({
+          wavelength: wavelengthToMicrons(point.wavelength, realSpectrum.spectrum.wavelengthUnit),
+          flux: point.flux,
+        })).filter((point) => Number.isFinite(point.wavelength) && Number.isFinite(point.flux) &&
+          point.wavelength >= SPECTRUM_MIN_UM && point.wavelength <= SPECTRUM_MAX_UM)
+          .sort((a, b) => a.wavelength - b.wavelength);
+        if (points.length > 1) {
+          const minFlux = Math.min(...points.map((point) => point.flux));
+          const maxFlux = Math.max(...points.map((point) => point.flux));
+          const span = maxFlux - minFlux || 1;
+          context.beginPath();
+          points.forEach((point, index) => {
+            const px = x(point.wavelength);
+            const py = y((point.flux - minFlux) / span);
+            if (index === 0) context.moveTo(px, py);
+            else context.lineTo(px, py);
+          });
+          context.strokeStyle = '#e3a23b';
+          context.lineWidth = 1.8;
+          context.stroke();
+        }
+      } else {
+        // This continuum is intentionally illustrative, not an observed JWST spectrum.
+        context.beginPath();
+        for (let i = 0; i <= 360; i += 1) {
+          const wavelength = SPECTRUM_MIN_UM + (i / 360) * (SPECTRUM_MAX_UM - SPECTRUM_MIN_UM);
+          const px = x(wavelength);
+          const py = y(illustrativeFluxAt(wavelength, gain));
+          if (i === 0) context.moveTo(px, py);
+          else context.lineTo(px, py);
+        }
+        context.strokeStyle = '#e3a23b';
+        context.lineWidth = 2;
+        context.stroke();
       }
-      context.strokeStyle = '#e3a23b';
-      context.lineWidth = 2;
-      context.stroke();
 
       [
         { wavelength: 1.4, label: 'H₂O · 1.4 µm' },
@@ -136,7 +174,28 @@ export const SpectraTool: React.FC = () => {
       observer?.disconnect();
       window.removeEventListener('resize', render);
     };
-  }, [redFilter, greenFilter, blueFilter, gain]);
+  }, [redFilter, greenFilter, blueFilter, gain, realSpectrum]);
+
+  const loadRealSpectrum = async () => {
+    if (!/^\\d{1,15}$/.test(obsid.trim()) || !/^\\d{1,2}$/.test(productIndex.trim())) {
+      setSpectrumError('Enter a numeric MAST observation ID and product index.');
+      return;
+    }
+    setLoadingSpectrum(true);
+    setSpectrumError(null);
+    try {
+      const response = await fetch('/api/observations/' + obsid.trim() + '/products/' + productIndex.trim() + '/fits-spectrum-preview');
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'Unable to load the public MAST spectrum.');
+      if (!payload?.spectrum?.points || !Array.isArray(payload.spectrum.points)) throw new Error('MAST returned an invalid spectrum payload.');
+      setRealSpectrum(payload as RealSpectrum);
+    } catch (error) {
+      setSpectrumError(error instanceof Error ? error.message : 'Unable to load the public MAST spectrum.');
+      setRealSpectrum(null);
+    } finally {
+      setLoadingSpectrum(false);
+    }
+  };
 
   const renderFilterGroup = (
     title: string,
@@ -174,16 +233,27 @@ export const SpectraTool: React.FC = () => {
           Multi-band spectroscopy explorer
         </h2>
         <p className="mt-1 text-sm text-muted">
-          Explore approximate JWST filter locations and a schematic infrared continuum with illustrative absorption features.
+          Explore JWST filter locations, or load a real public JWST X1D spectrum directly from MAST.
         </p>
       </div>
 
+      <div className="rounded border border-line bg-surface p-3 space-y-2">
+        <p className="font-mono text-xs font-semibold tracking-widest text-fg">LOAD REAL PUBLIC MAST SPECTRUM</p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_120px_auto]">
+          <input aria-label="MAST observation ID" inputMode="numeric" value={obsid} onChange={(event) => setObsid(event.target.value)} placeholder="MAST observation ID" className="min-h-10 rounded border border-line bg-bg px-3 font-mono text-sm" />
+          <input aria-label="MAST product index" inputMode="numeric" value={productIndex} onChange={(event) => setProductIndex(event.target.value)} placeholder="Product index" className="min-h-10 rounded border border-line bg-bg px-3 font-mono text-sm" />
+          <button type="button" disabled={loadingSpectrum} onClick={loadRealSpectrum} className="min-h-10 rounded bg-flare px-3 text-sm font-semibold text-flare-ink disabled:opacity-50">{loadingSpectrum ? 'Loading…' : 'Load X1D spectrum'}</button>
+        </div>
+        {spectrumError && <p role="alert" className="text-xs text-red-300">{spectrumError}</p>}
+        {realSpectrum && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-signal"><span>{realSpectrum.productFilename} · {realSpectrum.spectrum.points.length.toLocaleString()} samples</span><button type="button" onClick={() => setRealSpectrum(null)} className="underline">Clear real spectrum</button></div>}
+      </div>
+
       <div className="relative h-64 w-full overflow-hidden rounded border border-line bg-black sm:h-72">
-        <canvas ref={canvasRef} className="block h-full w-full" aria-label="Illustrative infrared spectrum and approximate JWST filter bandpasses" role="img" />
+        <canvas ref={canvasRef} className="block h-full w-full" aria-label={realSpectrum ? "Real public JWST X1D spectrum with approximate filter bandpasses" : "Illustrative infrared spectrum and approximate JWST filter bandpasses"} role="img" />
       </div>
 
       <div className="rounded border border-amber-500/30 bg-amber-950/20 p-3 text-xs leading-relaxed text-amber-100">
-        <strong>Teaching simulation — not observational data.</strong> The continuum and H₂O/CO₂ absorption profiles are schematic. Filter centres and widths are approximate; this chart does not use measured MAST spectra, calibrated throughput curves, or infer atmospheric composition.
+        {realSpectrum ? <><strong>Public archive spectrum.</strong> {realSpectrum.displayNotice} Flux is min/max normalized for display; original values and units are retained in the API response. {realSpectrum.spectrum.fluxUnit || 'Flux unit not supplied'}.</> : <><strong>Teaching simulation — not observational data.</strong> The continuum and H₂O/CO₂ absorption profiles are schematic. Filter centres and widths are approximate; this chart does not use measured MAST spectra, calibrated throughput curves, or infer atmospheric composition.</>}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
