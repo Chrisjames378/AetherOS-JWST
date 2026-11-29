@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { X, Activity, Cpu, Gauge, Zap } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { X, Cpu, Minimize2, Maximize2 } from 'lucide-react';
 import { runKeplerBenchmark } from '../utils/orbitalMath';
 
 interface OrbitBenchPanelProps {
@@ -9,6 +9,36 @@ interface OrbitBenchPanelProps {
 
 export const OrbitBenchPanel: React.FC<OrbitBenchPanelProps> = ({ onClose, frameMs }) => {
   const bench = useMemo(() => runKeplerBenchmark(), []);
+  const [isMinimized, setIsMinimized] = useState(false);
+
+  if (isMinimized) {
+    return (
+      <aside className="pointer-events-auto mb-3 self-start flex items-center gap-2 rounded-xl border border-line bg-surface/96 px-3 py-2 shadow-2xl font-mono text-xs text-fg">
+        <Cpu className="w-3.5 h-3.5 text-flare shrink-0" />
+        <span className="font-bold text-flare tracking-wider uppercase">ORBIT BENCH</span>
+        <span className="text-[11px] text-muted tabular-nums">
+          {frameMs === null ? '…' : `${Math.round(1000 / (frameMs || 16))} FPS`}
+        </span>
+        <button
+          type="button"
+          onClick={() => setIsMinimized(false)}
+          className="min-h-8 min-w-8 px-1.5 rounded border border-line bg-bg/70 hover:bg-raised text-fg flex items-center justify-center transition-colors"
+          title="Expand Orbit Bench"
+          aria-label="Expand Orbit Bench"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-8 min-w-8 px-1.5 rounded text-muted hover:text-fg hover:bg-raised flex items-center justify-center transition-colors"
+          aria-label="Close Orbit Bench"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </aside>
+    );
+  }
 
   return (
     <aside className="pointer-events-auto mb-3 w-full max-w-md self-start border border-line bg-surface/96 p-4 shadow-2xl rounded">
@@ -17,13 +47,25 @@ export const OrbitBenchPanel: React.FC<OrbitBenchPanelProps> = ({ onClose, frame
           <Cpu className="w-4 h-4 text-flare" />
           <h2 className="font-mono text-xs tracking-widest text-flare font-bold">ORBIT & JWST BENCH</h2>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-8 px-2 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsMinimized(true)}
+            className="min-h-8 min-w-8 px-1.5 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded flex items-center justify-center"
+            title="Minimize Orbit Bench"
+            aria-label="Minimize Orbit Bench"
+          >
+            <Minimize2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-8 min-w-8 px-1.5 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded flex items-center justify-center"
+            aria-label="Close Orbit Bench"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       <div className="mt-3 space-y-2 font-mono text-xs text-fg">

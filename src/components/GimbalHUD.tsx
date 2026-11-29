@@ -1,6 +1,6 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import * as THREE from 'three';
-import { Compass } from 'lucide-react';
+import { Compass, Minimize2, Maximize2 } from 'lucide-react';
 
 interface GimbalHUDProps {
   currentTimeMs: number;
@@ -17,12 +17,14 @@ export const GimbalHUD: React.FC<GimbalHUDProps> = ({
   rollDeg = 6.8,
   targetLabel = 'L2 Boresight',
 }) => {
+  const [isMinimized, setIsMinimized] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const gimbalGroupRef = useRef<THREE.Group | null>(null);
   const attitudeRef = useRef({ currentTimeMs, pitchDeg, yawDeg, rollDeg });
   attitudeRef.current = { currentTimeMs, pitchDeg, yawDeg, rollDeg };
 
   useEffect(() => {
+    if (isMinimized) return;
     const container = containerRef.current;
     if (!container) return;
 
@@ -111,7 +113,27 @@ export const GimbalHUD: React.FC<GimbalHUDProps> = ({
         container.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [isMinimized]);
+
+  if (isMinimized) {
+    return (
+      <div className="pointer-events-auto absolute bottom-3 right-3 sm:right-4 z-20 flex items-center gap-2 rounded-lg border border-line bg-surface/95 px-2.5 py-1.5 shadow-2xl font-mono text-[10px] text-fg select-none">
+        <Compass className="w-3.5 h-3.5 text-signal shrink-0" />
+        <span className="font-bold text-signal tabular-nums whitespace-nowrap">
+          Gimbal {pitchDeg.toFixed(0)}°/{yawDeg.toFixed(0)}°/{rollDeg.toFixed(0)}°
+        </span>
+        <button
+          type="button"
+          onClick={() => setIsMinimized(false)}
+          className="min-h-7 min-w-7 px-1 rounded border border-line bg-bg/70 hover:bg-raised text-fg flex items-center justify-center transition-colors"
+          title="Expand 3D Gimbal HUD"
+          aria-label="Expand 3D Gimbal HUD"
+        >
+          <Maximize2 className="w-3 h-3" />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="pointer-events-auto absolute bottom-3 right-3 sm:right-4 z-20 flex flex-col items-end font-mono text-[10px] text-fg select-none">
@@ -125,24 +147,35 @@ export const GimbalHUD: React.FC<GimbalHUDProps> = ({
           </div>
         </div>
 
-        <div className="space-y-0.5 pr-1 border-l border-line/60 pl-2 min-w-[118px]">
-          <div className="flex items-center gap-1 font-bold text-signal border-b border-line/40 pb-0.5 uppercase tracking-wider truncate max-w-[124px]">
-            <Compass className="w-3 h-3 shrink-0" />
-            <span className="truncate">{targetLabel}</span>
+        <div className="space-y-0.5 pr-1 border-l border-line/60 pl-2 min-w-[126px]">
+          <div className="flex items-center justify-between gap-1 font-bold text-signal border-b border-line/40 pb-0.5 uppercase tracking-wider">
+            <span className="flex items-center gap-1 truncate max-w-[100px]">
+              <Compass className="w-3 h-3 shrink-0" />
+              <span className="truncate">{targetLabel}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsMinimized(true)}
+              className="p-0.5 rounded text-muted hover:text-fg hover:bg-raised transition-colors shrink-0"
+              title="Minimize Gimbal HUD"
+              aria-label="Minimize Gimbal HUD"
+            >
+              <Minimize2 className="w-3 h-3" />
+            </button>
           </div>
-          <div className="flex justify-between gap-2">
+          <div className="flex justify-between gap-2 tabular-nums">
             <span className="text-muted">Pitch:</span>
             <span className="font-bold text-fg">{pitchDeg >= 0 ? '+' : ''}{pitchDeg.toFixed(1)}°</span>
           </div>
-          <div className="flex justify-between gap-2">
+          <div className="flex justify-between gap-2 tabular-nums">
             <span className="text-muted">Yaw:</span>
             <span className="font-bold text-fg">{yawDeg.toFixed(1)}°</span>
           </div>
-          <div className="flex justify-between gap-2">
+          <div className="flex justify-between gap-2 tabular-nums">
             <span className="text-muted">Roll:</span>
             <span className="font-bold text-fg">{rollDeg >= 0 ? '+' : ''}{rollDeg.toFixed(1)}°</span>
           </div>
-          <div className="flex justify-between gap-2 text-flare">
+          <div className="flex justify-between gap-2 text-flare tabular-nums">
             <span className="text-muted">Ecliptic:</span>
             <span className="font-bold">23.4°</span>
           </div>

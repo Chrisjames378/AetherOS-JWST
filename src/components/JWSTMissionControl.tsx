@@ -13,6 +13,7 @@ import {
   FileText,
   Activity,
   Maximize2,
+  Minimize2,
   RefreshCw,
   CheckCircle2,
   AlertTriangle,
@@ -160,6 +161,7 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
 
   // Live Telemetry Tick
   const [telemetryTick, setTelemetryTick] = useState<number>(0);
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
   const slewIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const phaseIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -229,18 +231,49 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
     return (28.4 + Math.sqrt(sumSq) * 4.2).toFixed(1);
   };
 
+  if (isMinimized) {
+    return (
+      <div className="fixed bottom-3 right-3 sm:right-4 z-50 flex items-center gap-2 rounded-xl border border-line bg-surface/96 px-3.5 py-2 shadow-2xl font-mono text-xs text-fg pointer-events-auto max-w-[calc(100vw-1.5rem)]">
+        <Cpu className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <span className="font-bold text-amber-300 uppercase tracking-wider truncate">
+          JWST Mission Control
+        </span>
+        <span className="hidden sm:inline text-[10px] text-signal truncate max-w-[140px]">
+          {isSlewing ? `Slewing ${slewProgress}%` : activeTarget.name}
+        </span>
+        <button
+          type="button"
+          onClick={() => setIsMinimized(false)}
+          className="min-h-8 min-w-8 px-1.5 rounded border border-line bg-bg/70 hover:bg-raised text-fg flex items-center justify-center transition-colors shrink-0"
+          title="Restore JWST Mission Control"
+          aria-label="Restore JWST Mission Control"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-8 min-w-8 px-1.5 rounded text-muted hover:text-fg hover:bg-raised flex items-center justify-center transition-colors shrink-0"
+          aria-label="Close Mission Control"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-md animate-fade-in font-mono text-fg">
-      <div className="relative w-full max-w-5xl max-h-[92vh] flex flex-col bg-surface/95 border border-line rounded-xl shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 animate-fade-in font-mono text-fg">
+      <div className="relative w-full max-w-5xl max-h-[92vh] flex flex-col bg-surface/98 border border-line rounded-xl shadow-2xl overflow-hidden">
         {/* HEADER BAR */}
-        <div className="flex items-center justify-between px-4 py-3 bg-raised/80 border-b border-line">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/50 flex items-center justify-center text-amber-400 font-extrabold text-sm shadow-[0_0_12px_rgba(245,158,11,0.3)]">
+        <div className="flex items-center justify-between gap-2 px-4 py-3 bg-raised/80 border-b border-line">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/50 flex items-center justify-center text-amber-400 font-extrabold text-sm shadow-[0_0_12px_rgba(245,158,11,0.3)] shrink-0">
               🔭
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-sm text-fg tracking-wide uppercase">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold text-xs sm:text-sm text-fg tracking-wide uppercase truncate">
                   NASA / ESA / CSA James Webb Space Telescope
                 </span>
                 <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-signal/20 text-signal border border-signal/40 uppercase">
@@ -256,20 +289,20 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-muted">
+              <p className="text-[11px] text-muted truncate">
                 Sun-Earth L2 Lagrangian Point · 1,512,420 km from Earth · Ka-Band DSN Uplink (28.0 Mbps)
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
                 haptics.selectTarget();
                 onFlyToJWST();
               }}
-              className="px-2.5 py-1.5 text-xs font-bold rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 transition-colors flex items-center gap-1.5"
+              className="hidden sm:flex px-2.5 py-1.5 text-xs font-bold rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 transition-colors items-center gap-1.5"
               title="Fly 3D Camera to JWST at L2"
             >
               <RotateCw className="w-3.5 h-3.5" />
@@ -277,9 +310,19 @@ export const JWSTMissionControl: React.FC<JWSTMissionControlProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setIsMinimized(true)}
+              className="min-h-9 min-w-9 p-1.5 text-muted hover:text-fg hover:bg-surface rounded border border-transparent hover:border-line transition-colors flex items-center justify-center"
+              title="Minimize Mission Control"
+              aria-label="Minimize Mission Control"
+            >
+              <Minimize2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 text-muted hover:text-fg hover:bg-surface rounded border border-transparent hover:border-line transition-colors"
+              className="min-h-9 min-w-9 p-1.5 text-muted hover:text-fg hover:bg-surface rounded border border-transparent hover:border-line transition-colors flex items-center justify-center"
               title="Close Mission Control"
+              aria-label="Close Mission Control"
             >
               <X className="w-5 h-5" />
             </button>

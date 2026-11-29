@@ -17,11 +17,18 @@ import {
   Radio,
   AlertTriangle,
   History,
+  Minimize2,
+  Maximize2,
+  Bookmark,
+  Image as ImageIcon,
+  Sun,
 } from 'lucide-react';
 import { CelestialSpec, CATEGORY_BADGES } from '../data/celestialCatalog';
 import { getFullTravelMetrics } from '../utils/distanceCalculator';
 import { getVoyagerLiveStats } from '../utils/orbitalMath';
 import { haptics } from '../utils/haptics';
+import { useLiveSpaceTelemetry } from '../hooks/useLiveSpaceTelemetry';
+import { useLiveImagery } from '../utils/liveImagery';
 
 interface ObjectDrawerProps {
   object: CelestialSpec;
@@ -33,6 +40,8 @@ interface ObjectDrawerProps {
   onOpenViewfinder?: () => void;
   onOpen4DFeed?: () => void;
   onOpenJWSTControl?: () => void;
+  onOpenLiveImagery?: () => void;
+  onBookmarkResearchLog?: () => void;
   onClose: () => void;
 }
 
@@ -46,9 +55,23 @@ export const ObjectDrawer: React.FC<ObjectDrawerProps> = ({
   onOpenViewfinder,
   onOpen4DFeed,
   onOpenJWSTControl,
+  onOpenLiveImagery,
+  onBookmarkResearchLog,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<'distances' | 'travel'>('distances');
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
+  const [imgFailed, setImgFailed] = useState<boolean>(false);
+
+  const { data: liveSpace } = useLiveSpaceTelemetry();
+  const { bundle: imageryBundle } = useLiveImagery(object.id);
+
+  const previewPlate =
+    object.id === 'earth'
+      ? imageryBundle?.earthLive || imageryBundle?.liveFeeds?.[0] || null
+      : object.id === 'sun'
+      ? imageryBundle?.liveFeeds?.find((f) => f.category === 'solar') || null
+      : imageryBundle?.targetImages?.[0] || imageryBundle?.liveFeeds?.[0] || null;
 
   const badgeLabel = CATEGORY_BADGES[object.category] || object.category.toUpperCase();
   const metrics = getFullTravelMetrics(object.id, currentTimeMs);
@@ -56,6 +79,56 @@ export const ObjectDrawer: React.FC<ObjectDrawerProps> = ({
     (object.id === 'voyager1' || object.id === 'voyager2') && object.voyagerTelemetry
       ? getVoyagerLiveStats(object.id, currentTimeMs)
       : null;
+
+  if (isMinimized) {
+    return (
+      <aside className="pointer-events-auto self-end sm:self-start flex items-center gap-2 rounded-xl border border-line bg-surface/96 px-3 py-2 shadow-2xl font-mono text-xs text-fg max-w-full">
+        <span className="h-2 w-2 rounded-full bg-flare shrink-0" />
+        <div className="min-w-0">
+          <span className="font-bold text-fg truncate block max-w-[140px] sm:max-w-[200px]">
+            {object.name}
+          </span>
+          <span className="text-[10px] text-muted tabular-nums block truncate">
+            {metrics.kmFormatted}
+          </span>
+        </div>
+        {onBookmarkResearchLog && (
+          <button
+            type="button"
+            onClick={() => {
+              haptics.tap();
+              onBookmarkResearchLog();
+            }}
+            className="min-h-9 min-w-9 px-2 rounded border border-signal/40 bg-signal/10 hover:bg-signal/20 text-signal flex items-center justify-center transition-colors shrink-0"
+            title="Bookmark to Research Log"
+            aria-label="Bookmark to Research Log"
+          >
+            <Bookmark className="w-3.5 h-3.5" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            haptics.tap();
+            setIsMinimized(false);
+          }}
+          className="min-h-9 min-w-9 px-2 rounded border border-line bg-bg/70 hover:bg-raised text-fg flex items-center justify-center transition-colors shrink-0"
+          title="Expand target inspector"
+          aria-label="Expand target inspector"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-9 min-w-9 px-2 rounded text-muted hover:text-fg hover:bg-raised flex items-center justify-center transition-colors shrink-0"
+          aria-label="Close drawer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </aside>
+    );
+  }
 
   return (
     <aside className="pointer-events-auto w-full max-w-lg self-end sm:self-center border border-line bg-surface/96 p-4 shadow-2xl rounded-lg max-h-[82vh] overflow-y-auto">
@@ -74,14 +147,28 @@ export const ObjectDrawer: React.FC<ObjectDrawerProps> = ({
           </div>
           <h2 className="text-2xl font-extrabold tracking-tight text-fg mt-1">{object.name}</h2>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-9 px-2 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded"
-          aria-label="Close drawer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              haptics.tap();
+              setIsMinimized(true);
+            }}
+            className="min-h-9 min-w-9 px-2 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded flex items-center justify-center"
+            title="Minimize panel"
+            aria-label="Minimize drawer"
+          >
+            <Minimize2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-9 min-w-9 px-2 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded flex items-center justify-center"
+            aria-label="Close drawer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Description */}
@@ -392,6 +479,119 @@ export const ObjectDrawer: React.FC<ObjectDrawerProps> = ({
         </div>
       )}
 
+      {/* Real-Time Live ISS / Solar / Earth / DSN SSE Telemetry */}
+      {liveSpace && object.id === 'iss' && liveSpace.iss.latitude !== null && (
+        <div className="mt-3 p-3 rounded-lg bg-signal/10 border border-signal/35 font-mono text-xs space-y-2 tabular-nums">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-signal uppercase text-[11px] flex items-center gap-1.5">
+              <Radio className="w-3.5 h-3.5" />
+              Live ISS Groundtrack Telemetry
+            </span>
+            <span className="text-[10px] text-muted uppercase">{liveSpace.iss.visibility}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+            <div className="bg-bg/70 border border-line/60 rounded p-2">
+              <span className="text-[10px] text-muted block">Lat / Lon</span>
+              <span className="text-sm font-bold text-fg">
+                {liveSpace.iss.latitude.toFixed(2)}°, {liveSpace.iss.longitude?.toFixed(2)}°
+              </span>
+            </div>
+            <div className="bg-bg/70 border border-line/60 rounded p-2">
+              <span className="text-[10px] text-muted block">Altitude · Speed</span>
+              <span className="text-sm font-bold text-signal">
+                {liveSpace.iss.altitudeKm} km
+              </span>
+              <span className="text-[10px] text-muted block">
+                {liveSpace.iss.velocityKmH?.toLocaleString()} km/h
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {liveSpace && (object.id === 'sun' || object.id === 'earth') && liveSpace.sourceHealth.swpc && (
+        <div className="mt-3 p-3 rounded-lg bg-flare/10 border border-flare/35 font-mono text-xs space-y-2 tabular-nums">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-flare uppercase text-[11px] flex items-center gap-1.5">
+              <Sun className="w-3.5 h-3.5" />
+              Live NOAA SWPC Solar Weather
+            </span>
+            <span className="text-[10px] text-muted">{liveSpace.spaceWeather.geomagneticScale}</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+            <div className="bg-bg/70 border border-line/60 rounded p-1.5">
+              <span className="text-[9px] text-muted block">GOES X-Ray</span>
+              <span className="font-bold text-flare">{liveSpace.spaceWeather.xrayClass || '—'}</span>
+            </div>
+            <div className="bg-bg/70 border border-line/60 rounded p-1.5">
+              <span className="text-[9px] text-muted block">Solar Wind</span>
+              <span className="font-bold text-fg">
+                {liveSpace.spaceWeather.solarWindSpeedKmS ?? '—'} km/s
+              </span>
+            </div>
+            <div className="bg-bg/70 border border-line/60 rounded p-1.5">
+              <span className="text-[9px] text-muted block">Planetary Kp</span>
+              <span className="font-bold text-signal">{liveSpace.spaceWeather.kpIndex ?? '—'}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Real-Time Ingested NASA / SDO / DSCOVR EPIC Observation Preview */}
+      {previewPlate && (
+        <div className="mt-3 rounded-lg border border-line bg-bg/85 overflow-hidden font-mono text-xs">
+          <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-line/60 bg-surface/60">
+            <span className="text-[10px] font-bold text-signal uppercase flex items-center gap-1.5 truncate">
+              <ImageIcon className="w-3 h-3 shrink-0" />
+              <span className="truncate">Real-Time NASA Plate · {previewPlate.instrument}</span>
+            </span>
+            {onOpenLiveImagery && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.tap();
+                  onOpenLiveImagery();
+                }}
+                className="text-[10px] text-flare hover:underline shrink-0 ml-2"
+              >
+                All Live Feeds
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2.5 p-2">
+            <div className="w-20 h-14 rounded overflow-hidden bg-black border border-line/60 shrink-0 flex items-center justify-center">
+              {!imgFailed ? (
+                <img
+                  src={previewPlate.imageUrl}
+                  alt={previewPlate.title}
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgFailed(true)}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <ImageIcon className="w-4 h-4 text-muted" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="text-[11px] font-semibold text-fg truncate">{previewPlate.title}</div>
+              <div className="text-[10px] text-muted truncate">{previewPlate.source}</div>
+              {onOpenViewfinder && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.selectTarget();
+                    onOpenViewfinder();
+                  }}
+                  className="text-[10px] text-signal font-bold hover:underline"
+                >
+                  Fuse in 4D Optical Viewfinder →
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Action buttons */}
       <div className="mt-3.5 flex flex-wrap gap-2">
         <button
@@ -422,6 +622,21 @@ export const ObjectDrawer: React.FC<ObjectDrawerProps> = ({
           >
             <Compass className="w-3.5 h-3.5" />
             Live 4D Feed
+          </button>
+        )}
+
+        {onBookmarkResearchLog && (
+          <button
+            type="button"
+            onClick={() => {
+              haptics.tap();
+              onBookmarkResearchLog();
+            }}
+            className="min-h-11 sm:min-h-10 border border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 font-bold px-3.5 text-xs font-mono rounded transition-colors flex items-center gap-1.5"
+            title="Bookmark coordinates & live telemetry to Research Log (Markdown / PDF)"
+          >
+            <Bookmark className="w-3.5 h-3.5 text-amber-300" />
+            Bookmark to Research Log
           </button>
         )}
 

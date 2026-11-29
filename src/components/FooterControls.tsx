@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Play, Pause, RotateCcw, Search, Orbit, Compass, Minimize2, ChevronUp } from 'lucide-react';
+import { Play, Pause, RotateCcw, Search, Orbit, Compass, Minimize2, ChevronUp, Image as ImageIcon } from 'lucide-react';
 import { CELESTIAL_OBJECTS, CelestialCategory, CATEGORY_LIST } from '../data/celestialCatalog';
 import { HistoricalTimeline } from './HistoricalTimeline';
 import { haptics } from '../utils/haptics';
@@ -21,6 +21,7 @@ interface FooterControlsProps {
   activeCategories: Record<CelestialCategory, boolean>;
   onToggleCategory: (cat: CelestialCategory) => void;
   onOpenAetherosPortal?: () => void;
+  onOpenLiveImagery?: () => void;
   onOpenAIGuide?: () => void;
   isAIGuideOpen?: boolean;
 }
@@ -47,6 +48,7 @@ export const FooterControls: React.FC<FooterControlsProps> = ({
   activeCategories,
   onToggleCategory,
   onOpenAetherosPortal,
+  onOpenLiveImagery,
   onOpenAIGuide,
   isAIGuideOpen = false,
 }) => {
@@ -56,7 +58,7 @@ export const FooterControls: React.FC<FooterControlsProps> = ({
     typeof window !== 'undefined' ? window.innerWidth < 640 : false
   );
 
-  const formattedUtc = new Date(currentTimeMs).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  const formattedUtc = new Date(currentTimeMs).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
   const isLive = !isPaused && timeSpeed === 1 && Math.abs(currentTimeMs - Date.now()) < 5000;
 
   const filteredObjects = searchQuery.trim()
@@ -93,9 +95,9 @@ export const FooterControls: React.FC<FooterControlsProps> = ({
 
         <div className="min-w-0 flex-1 truncate text-muted text-[11px] text-center font-mono tabular-nums px-1">
           {isLive ? (
-            <span className="text-signal font-semibold">Live · {formattedUtc.slice(5, 16)}</span>
+            <span className="text-signal font-semibold">Live · {formattedUtc.slice(11, 19)} UTC</span>
           ) : (
-            <span>{formattedUtc.slice(0, 16)}</span>
+            <span>{formattedUtc.slice(0, 19)}</span>
           )}
         </div>
 
@@ -306,6 +308,19 @@ export const FooterControls: React.FC<FooterControlsProps> = ({
             >
               Voyager 2
             </button>
+            {onOpenLiveImagery && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.tap();
+                  onOpenLiveImagery();
+                }}
+                className="min-h-10 sm:min-h-8 px-2.5 text-[11px] font-mono border border-signal/50 bg-signal/15 hover:bg-signal/25 text-signal font-bold rounded-md transition-colors whitespace-nowrap flex items-center gap-1"
+              >
+                <ImageIcon className="w-3 h-3" />
+                <span>Live Imagery</span>
+              </button>
+            )}
             {onOpenAetherosPortal && (
               <button
                 type="button"

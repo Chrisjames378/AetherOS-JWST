@@ -66,6 +66,8 @@ export interface JWST4DViewportProps {
   cameraVantage?: CameraVantage;
   vantageSeq?: number;
   panNudge?: { dx: number; dy: number; dz: number; seq: number };
+  realImageUrl?: string | null;
+  realImageBlend?: number;
   onPerformanceUpdate?: (stats: ViewportPerfStats) => void;
   onCameraMove?: (pos: CameraPositionReadout) => void;
   className?: string;
@@ -672,6 +674,8 @@ export const JWST4DViewport: React.FC<JWST4DViewportProps> = ({
   cameraVantage = 'DEFAULT',
   vantageSeq = 0,
   panNudge,
+  realImageUrl = null,
+  realImageBlend = 0,
   onPerformanceUpdate,
   onCameraMove,
   className = '',
@@ -681,6 +685,10 @@ export const JWST4DViewport: React.FC<JWST4DViewportProps> = ({
   perfCallbackRef.current = onPerformanceUpdate;
   const camMoveCallbackRef = useRef(onCameraMove);
   camMoveCallbackRef.current = onCameraMove;
+
+  const realPlateMeshRef = useRef<THREE.Mesh | null>(null);
+  const realPlateMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const realPlateTexRef = useRef<THREE.Texture | null>(null);
 
   const stateRef = useRef({
     wavelengthUm,
@@ -695,6 +703,8 @@ export const JWST4DViewport: React.FC<JWST4DViewportProps> = ({
     cameraVantage,
     vantageSeq,
     panNudge,
+    realImageUrl,
+    realImageBlend,
   });
   stateRef.current = {
     wavelengthUm,
@@ -709,7 +719,62 @@ export const JWST4DViewport: React.FC<JWST4DViewportProps> = ({
     cameraVantage,
     vantageSeq,
     panNudge,
+    realImageUrl,
+    realImageBlend,
   };
+
+  useEffect(() => {
+    const mat = realPlateMatRef.current;
+    const mesh = realPlateMeshRef.current;
+    if (!mat || !mesh) return;
+
+    if (!realImageUrl) {
+      mat.map = null;
+      mat.needsUpdate = true;
+      mesh.visible = false;
+      if (realPlateTexRef.current) {
+        realPlateTexRef.current.dispose();
+        realPlateTexRef.current = null;
+      }
+      return;
+    }
+
+    let cancelled = false;
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    loader.load(
+      realImageUrl,
+      (tex) => {
+        if (cancelled) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        if (realPlateTexRef.current) {
+          realPlateTexRef.current.dispose();
+        }
+        realPlateTexRef.current = tex;
+        mat.map = tex;
+        mat.needsUpdate = true;
+        const img = tex.image as { width?: number; height?: number } | undefined;
+        if (img && img.width && img.height) {
+          const aspect = Math.max(0.45, Math.min(2.2, img.width / img.height));
+          mesh.scale.set(aspect, 1, 1);
+        }
+      },
+      undefined,
+      () => {
+        if (!cancelled && mat) {
+          mat.map = null;
+          mat.needsUpdate = true;
+        }
+      }
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [realImageUrl, targetId, compact]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -845,6 +910,25 @@ export const JWST4DViewport: React.FC<JWST4DViewportProps> = ({
       spikeGroup.add(sp);
       return sp;
     };
+
+    // Real Ingested NASA / SDO / EPIC Optical Reference Plate (blended smoothly in WebGL 3D space)
+    const realPlateGeom = register(new THREE.PlaneGeometry(7.2, 7.2));
+    const realPlateMat = register(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    const realPlateMesh = new THREE.Mesh(realPlateGeom, realPlateMat);
+    realPlateMesh.position.set(0, 0, -2.6);
+    realPlateMesh.renderOrder = -1;
+    realPlateMesh.visible = false;
+    scene.add(realPlateMesh);
+    realPlateMeshRef.current = realPlateMesh;
+    realPlateMatRef.current = realPlateMat;
 
     // 4D Spacetime Metric Grid
     const gridObj = createSpacetimeGrid(
@@ -2210,6 +2294,14 @@ export const JWST4DViewport: React.FC<JWST4DViewportProps> = ({
       spikeGroup.visible = s.showSpikes;
       gridObj.mesh.visible = s.showSpacetimeGrid && desiredLod !== 'ECO';
 
+      if (realPlateMat.map && s.realImageBlend > 0.01) {
+        realPlateMesh.visible = true;
+        realPlateMat.opacity = Math.min(1, Math.max(0, s.realImageBlend));
+        realPlateMesh.quaternion.copy(camera.quaternion);
+      } else {
+        realPlateMesh.visible = false;
+      }
+
       for (let i = 0; i < animatedShaders.length; i++) {
         const sh = animatedShaders[i];
         if (sh.uniforms.uTime) sh.uniforms.uTime.value = internal4DT;
@@ -2304,6 +2396,12 @@ export const JWST4DViewport: React.FC<JWST4DViewportProps> = ({
       controls.removeEventListener('start', handleControlStart);
       renderer.domElement.removeEventListener('dblclick', handleDoubleClick);
       controls.dispose();
+      if (realPlateTexRef.current) {
+        realPlateTexRef.current.dispose();
+        realPlateTexRef.current = null;
+      }
+      realPlateMeshRef.current = null;
+      realPlateMatRef.current = null;
       disposables.forEach((d) => d.dispose());
       envTarget.dispose();
       pmremGenerator.dispose();

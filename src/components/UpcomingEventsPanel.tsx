@@ -12,6 +12,8 @@ import {
   ChevronDown,
   ChevronUp,
   AlertTriangle,
+  Minimize2,
+  Maximize2,
 } from 'lucide-react';
 import { haptics } from '../utils/haptics';
 
@@ -75,6 +77,7 @@ export const UpcomingEventsPanel: React.FC<UpcomingEventsPanelProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'all' | 'eclipse' | 'alignment' | 'meteor'>('all');
   const [showAlerts, setShowAlerts] = useState<boolean>(false);
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
@@ -103,6 +106,41 @@ export const UpcomingEventsPanel: React.FC<UpcomingEventsPanelProps> = ({
 
   const sw = data?.spaceWeather;
   const kpHigh = sw?.kpIndex !== null && sw?.kpIndex !== undefined && sw.kpIndex >= 5;
+
+  if (isMinimized) {
+    return (
+      <aside className="pointer-events-auto mb-3 self-start flex items-center gap-2 rounded-xl border border-line bg-surface/96 px-3 py-2 shadow-2xl font-mono text-xs text-fg">
+        <Calendar className="w-3.5 h-3.5 text-flare shrink-0" />
+        <span className="font-bold text-flare uppercase tracking-wider">Events</span>
+        <span className="text-[11px] text-muted tabular-nums">
+          {filteredEvents.length} · Kp {sw?.kpIndex ?? '--'}
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            haptics.tap();
+            setIsMinimized(false);
+          }}
+          className="min-h-8 min-w-8 px-1.5 rounded border border-line bg-bg/70 hover:bg-raised text-fg flex items-center justify-center transition-colors"
+          title="Expand Astronomical Events panel"
+          aria-label="Expand Astronomical Events panel"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            haptics.tap();
+            onClose();
+          }}
+          className="min-h-8 min-w-8 px-1.5 rounded text-muted hover:text-fg hover:bg-raised flex items-center justify-center transition-colors"
+          aria-label="Close upcoming astronomical events panel"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </aside>
+    );
+  }
 
   return (
     <aside className="pointer-events-auto mb-3 flex max-h-[72vh] sm:max-h-[78vh] w-full max-w-xl flex-col self-start border border-line bg-surface/96 shadow-2xl rounded-xl overflow-hidden font-mono text-fg">
@@ -133,6 +171,18 @@ export const UpcomingEventsPanel: React.FC<UpcomingEventsPanelProps> = ({
             aria-label="Refresh astronomical events"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-signal' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              haptics.tap();
+              setIsMinimized(true);
+            }}
+            className="min-h-9 min-w-9 px-2 text-sm text-muted hover:text-fg hover:bg-raised rounded-lg transition-colors flex items-center justify-center"
+            title="Minimize upcoming astronomical events panel"
+            aria-label="Minimize upcoming astronomical events panel"
+          >
+            <Minimize2 className="w-4 h-4" />
           </button>
           <button
             type="button"

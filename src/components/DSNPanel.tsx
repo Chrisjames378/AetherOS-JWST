@@ -9,6 +9,8 @@ import {
   Zap,
   Globe,
   Activity,
+  Minimize2,
+  Maximize2,
 } from 'lucide-react';
 import {
   DSNFeedData,
@@ -39,6 +41,7 @@ export const DSNPanel: React.FC<DSNPanelProps> = ({
   const [data, setData] = useState<DSNFeedData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
 
   useEffect(() => {
     let mounted = true;
@@ -73,6 +76,36 @@ export const DSNPanel: React.FC<DSNPanelProps> = ({
     ? new Date(updateTimestamp).toISOString().slice(11, 19) + ' UTC'
     : 'Live stream';
 
+  if (isMinimized) {
+    return (
+      <aside className="pointer-events-auto mb-3 self-start flex items-center gap-2 rounded-xl border border-line bg-surface/96 px-3 py-2 shadow-2xl font-mono text-xs text-fg">
+        <span className="h-2 w-2 rounded-full bg-signal shrink-0" />
+        <span className="font-bold text-flare uppercase tracking-wider">DSN</span>
+        <span className="text-[11px] text-muted tabular-nums">{totalSignals} carriers</span>
+        <button
+          type="button"
+          onClick={() => {
+            haptics.tap();
+            setIsMinimized(false);
+          }}
+          className="min-h-8 min-w-8 px-1.5 rounded border border-line bg-bg/70 hover:bg-raised text-fg flex items-center justify-center transition-colors"
+          title="Expand DSN panel"
+          aria-label="Expand DSN panel"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-8 min-w-8 px-1.5 rounded text-muted hover:text-fg hover:bg-raised flex items-center justify-center transition-colors"
+          aria-label="Close DSN panel"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </aside>
+    );
+  }
+
   return (
     <aside className="pointer-events-auto mb-3 flex max-h-[68vh] sm:max-h-[75vh] w-full max-w-lg flex-col self-start border border-line bg-surface/96 shadow-2xl rounded overflow-hidden">
       {/* 1. HEADER */}
@@ -83,13 +116,28 @@ export const DSNPanel: React.FC<DSNPanelProps> = ({
             DEEP SPACE NETWORK · TELEMETRY
           </h2>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-8 px-2 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              haptics.tap();
+              setIsMinimized(true);
+            }}
+            className="min-h-8 min-w-8 px-1.5 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded flex items-center justify-center"
+            title="Minimize DSN panel"
+            aria-label="Minimize DSN panel"
+          >
+            <Minimize2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-8 min-w-8 px-1.5 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded flex items-center justify-center"
+            aria-label="Close DSN panel"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* 2. SUB-TABS */}

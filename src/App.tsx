@@ -27,6 +27,9 @@ import {
   HelpCircle,
   Menu,
   Calendar,
+  NotebookPen,
+  Sparkles as SparklesIcon,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { CosmicCanvas } from './components/CosmicCanvas';
 import { FooterControls } from './components/FooterControls';
@@ -48,11 +51,13 @@ import { CommercialSuiteModal } from './components/CommercialSuiteModal';
 import { WSStatusBadge } from './components/WSStatusBadge';
 import { VoiceAssistantModal } from './components/VoiceAssistantModal';
 import { MissionLogbookModal } from './components/MissionLogbookModal';
+import { ResearchLogModal } from './components/ResearchLogModal';
 import { PhysicsSandboxModal } from './components/PhysicsSandboxModal';
 import { MultiplayerCollab } from './components/MultiplayerCollab';
 import { GimbalHUD } from './components/GimbalHUD';
 import { LandingPage } from './components/LandingPage';
 import { FAQModal } from './components/FAQModal';
+import { LiveImageryModal } from './components/LiveImageryModal';
 import { haptics } from './utils/haptics';
 import {
   AetherAINavigator,
@@ -81,12 +86,14 @@ export default function App() {
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [timeSpeed, setTimeSpeed] = useState<number>(1);
   const [showOrbits, setShowOrbits] = useState<boolean>(true);
+  const [showConstellationOverlays, setShowConstellationOverlays] = useState<boolean>(true);
   const [frameMs, setFrameMs] = useState<number | null>(null);
 
   // Active modal views
   const [activeModal, setActiveModal] = useState<
     | 'dsn'
     | 'upcoming_events'
+    | 'live_imagery'
     | 'bench'
     | 'analyst'
     | 'viewfinder'
@@ -100,6 +107,7 @@ export default function App() {
     | 'commercial'
     | 'voice_assistant'
     | 'logbook'
+    | 'research_log'
     | 'physics_sandbox'
     | 'collab'
     | 'faq'
@@ -131,6 +139,7 @@ export default function App() {
     wavelengthUm?: number;
   } | null>(null);
   const [viewfinderTargetId, setViewfinderTargetId] = useState<string | undefined>(undefined);
+  const [viewfinderImageUrl, setViewfinderImageUrl] = useState<string | null>(null);
 
   // Active category toggles in 3D scene
   const [activeCategories, setActiveCategories] = useState<Record<CelestialCategory, boolean>>({
@@ -155,7 +164,7 @@ export default function App() {
   const dateMin = Date.parse('1986-01-01T00:00:00Z');
   const dateMax = Date.parse('2065-12-31T00:00:00Z');
 
-  // Real-time time progression loop
+  // Real-time time progression loop (1x snaps accurately to UTC wall-clock; throttled HUD commits prevent 60Hz tree thrashing)
   const timeRef = useRef<number>(currentTimeMs);
   timeRef.current = currentTimeMs;
   const isPausedRef = useRef<boolean>(isPaused);
@@ -166,14 +175,23 @@ export default function App() {
   useEffect(() => {
     let animId = 0;
     let lastTick = performance.now();
+    let lastUiCommit = lastTick;
 
     const tick = (now: number) => {
       const dt = Math.min((now - lastTick) / 1000, 0.1);
       lastTick = now;
 
       if (!isPausedRef.current && speedRef.current > 0) {
-        timeRef.current += dt * 1000 * speedRef.current;
-        setCurrentTimeMs(timeRef.current);
+        if (speedRef.current === 1) {
+          timeRef.current = Date.now();
+        } else {
+          timeRef.current += dt * 1000 * speedRef.current;
+        }
+        const commitIntervalMs = speedRef.current === 1 ? 120 : 50;
+        if (now - lastUiCommit >= commitIntervalMs) {
+          lastUiCommit = now;
+          setCurrentTimeMs(timeRef.current);
+        }
       }
 
       animId = requestAnimationFrame(tick);
@@ -320,8 +338,10 @@ export default function App() {
   const opsMenuActive =
     activeModal === 'dsn' ||
     activeModal === 'upcoming_events' ||
+    activeModal === 'live_imagery' ||
     activeModal === 'analyst' ||
     activeModal === 'logbook' ||
+    activeModal === 'research_log' ||
     activeModal === 'collab' ||
     activeModal === 'voice_assistant' ||
     activeModal === 'aetheros_portal' ||
@@ -330,6 +350,7 @@ export default function App() {
 
   const openModalFromMenu = (modal: typeof activeModal) => {
     haptics.tap();
+    if (modal !== 'viewfinder') setViewfinderImageUrl(null);
     setActiveModal((prev) => (prev === modal ? null : modal));
     setOpenMenu(null);
   };
@@ -339,6 +360,7 @@ export default function App() {
     isoDate?: string;
     openViewfinder?: boolean;
     openViewfinderTarget?: string;
+    openViewfinderImageUrl?: string;
   }) => {
     setViewMode('observatory');
     setHudVisible(true);
@@ -360,8 +382,10 @@ export default function App() {
     }
     if (preset?.openViewfinder) {
       setViewfinderTargetId(preset.openViewfinderTarget);
+      setViewfinderImageUrl(preset.openViewfinderImageUrl || null);
       setActiveModal('viewfinder');
     } else {
+      setViewfinderImageUrl(null);
       setActiveModal(null);
     }
   };
@@ -445,6 +469,7 @@ export default function App() {
       const allowedModals = new Set([
         'dsn',
         'upcoming_events',
+        'live_imagery',
         'bench',
         'analyst',
         'viewfinder',
@@ -458,6 +483,7 @@ export default function App() {
         'commercial',
         'voice_assistant',
         'logbook',
+        'research_log',
         'physics_sandbox',
         'collab',
         'faq',
@@ -466,6 +492,7 @@ export default function App() {
         if (section === 'viewfinder' && selectedId) {
           setViewfinderTargetId(resolveObservationTarget(selectedId).id);
         }
+        setViewfinderImageUrl(null);
         setActiveModal(section as typeof activeModal);
         return `Opened ${section.replace(/_/g, ' ')}`;
       }
@@ -534,8 +561,21 @@ export default function App() {
       if (cat in activeCategories) {
         setViewMode('observatory');
         setActiveCategories((prev) => ({ ...prev, [cat]: visible }));
+        if (cat === 'constellation') {
+          setShowConstellationOverlays(visible);
+        }
         return `${cat} layer ${visible ? 'shown' : 'hidden'}`;
       }
+    }
+
+    if (action.name === 'set_constellation_overlays') {
+      const visible = Boolean(args.visible);
+      setViewMode('observatory');
+      setShowConstellationOverlays(visible);
+      if (visible) {
+        setActiveCategories((prev) => ({ ...prev, constellation: true }));
+      }
+      return `4D Constellation Overlays ${visible ? 'enabled' : 'hidden'}`;
     }
 
     return '';
@@ -548,6 +588,11 @@ export default function App() {
         <LandingPage
           onEnterObservatory={handleEnterObservatory}
           onOpenAIGuide={() => setIsAIGuideOpen(true)}
+          onOpenLiveImagery={() => {
+            setViewMode('observatory');
+            setHudVisible(true);
+            setActiveModal('live_imagery');
+          }}
         />
       )}
 
@@ -567,6 +612,8 @@ export default function App() {
         targetFlyId={targetFlyId}
         targetFlyNonce={targetFlyNonce}
         hudVisible={hudVisible}
+        showConstellationOverlays={showConstellationOverlays}
+        onToggleConstellationOverlays={() => setShowConstellationOverlays((p) => !p)}
       />
       )}
 
@@ -779,6 +826,16 @@ export default function App() {
                 <div className="absolute right-0 mt-1.5 w-60 rounded-lg border border-line bg-surface p-1.5 shadow-2xl space-y-0.5 z-50 font-mono text-xs">
                   <button
                     type="button"
+                    onClick={() => openModalFromMenu('live_imagery')}
+                    className={`w-full text-left px-2.5 py-2 rounded flex items-center gap-2 transition-colors ${
+                      activeModal === 'live_imagery' ? 'bg-signal/20 text-signal font-semibold' : 'text-fg hover:bg-raised'
+                    }`}
+                  >
+                    <ImageIcon className="w-3.5 h-3.5 text-signal shrink-0" />
+                    <span>Live Space Imagery (SDO/EPIC)</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => openModalFromMenu('upcoming_events')}
                     className={`w-full text-left px-2.5 py-2 rounded flex items-center gap-2 transition-colors ${
                       activeModal === 'upcoming_events' ? 'bg-flare/20 text-flare font-semibold' : 'text-fg hover:bg-raised'
@@ -806,6 +863,16 @@ export default function App() {
                   >
                     <Bot className="w-3.5 h-3.5 text-signal shrink-0" />
                     <span>AI Science Analyst</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openModalFromMenu('research_log')}
+                    className={`w-full text-left px-2.5 py-2 rounded flex items-center gap-2 transition-colors ${
+                      activeModal === 'research_log' ? 'bg-signal/20 text-signal font-semibold' : 'text-fg hover:bg-raised'
+                    }`}
+                  >
+                    <NotebookPen className="w-3.5 h-3.5 text-signal shrink-0" />
+                    <span>Research Log (MD / PDF)</span>
                   </button>
                   <button
                     type="button"
@@ -904,6 +971,14 @@ export default function App() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => openModalFromMenu('live_imagery')}
+                    className="w-full min-h-11 text-left px-3 rounded-lg flex items-center gap-2 text-signal hover:bg-raised"
+                  >
+                    <ImageIcon className="w-4 h-4 shrink-0" />
+                    <span>Live Space Imagery (SDO/NASA)</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => openModalFromMenu('upcoming_events')}
                     className="w-full min-h-11 text-left px-3 rounded-lg flex items-center gap-2 text-flare hover:bg-raised"
                   >
@@ -920,11 +995,31 @@ export default function App() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => openModalFromMenu('research_log')}
+                    className="w-full min-h-11 text-left px-3 rounded-lg flex items-center gap-2 text-signal hover:bg-raised"
+                  >
+                    <NotebookPen className="w-4 h-4 shrink-0" />
+                    <span>Research Log (MD / PDF)</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => openModalFromMenu('logbook')}
                     className="w-full min-h-11 text-left px-3 rounded-lg flex items-center gap-2 text-fg hover:bg-raised"
                   >
                     <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>Mission Logbook</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptics.tap();
+                      setShowConstellationOverlays((p) => !p);
+                      setOpenMenu(null);
+                    }}
+                    className="w-full min-h-11 text-left px-3 rounded-lg flex items-center gap-2 text-amber-200 hover:bg-raised"
+                  >
+                    <SparklesIcon className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>{showConstellationOverlays ? 'Hide Constellation Art' : 'Show Constellation Art'}</span>
                   </button>
                   <button
                     type="button"
@@ -1021,7 +1116,7 @@ export default function App() {
 
           {/* ZONE 3: SYSTEM STATUS, SOUND, ZEN HUD, AUTH (Desktop & Tablet) */}
           <div className="pointer-events-auto hidden md:flex items-center gap-1.5">
-            <WSStatusBadge />
+            <WSStatusBadge onClick={() => setActiveModal('live_imagery')} />
 
             <button
               type="button"
@@ -1156,6 +1251,7 @@ export default function App() {
               onOpenTool={(tool) => setActiveModal(tool)}
               onOpenViewfinder={() => {
                 setViewfinderTargetId(resolveObservationTarget(selectedSpec.id).id);
+                setViewfinderImageUrl(null);
                 setActiveModal('viewfinder');
               }}
               onOpen4DFeed={() => {
@@ -1163,6 +1259,8 @@ export default function App() {
                 handleLaunch4DFeed(resolved, resolved.defaultWavelengthUm);
               }}
               onOpenJWSTControl={() => setActiveModal('jwst_control')}
+              onOpenLiveImagery={() => setActiveModal('live_imagery')}
+              onBookmarkResearchLog={() => setActiveModal('research_log')}
               onClose={() => {
                 setSelectedId(null);
                 setFollowingId(null);
@@ -1189,6 +1287,7 @@ export default function App() {
           activeCategories={activeCategories}
           onToggleCategory={handleToggleCategory}
           onOpenAetherosPortal={() => setActiveModal('aetheros_portal')}
+          onOpenLiveImagery={() => setActiveModal('live_imagery')}
           onOpenAIGuide={() => setIsAIGuideOpen((v) => !v)}
           isAIGuideOpen={isAIGuideOpen}
         />
@@ -1196,19 +1295,38 @@ export default function App() {
       )}
 
       {/* 3. MODAL RESEARCH TOOL DIALOGS & AETHEROS (OBSERVATORY VIEW) */}
+      {viewMode === 'observatory' && activeModal === 'live_imagery' && (
+        <LiveImageryModal
+          initialTarget={selectedId || 'jwst'}
+          onClose={() => setActiveModal(null)}
+          onInspectInViewfinder={(targetId, imageUrl) => {
+            setViewfinderTargetId(targetId);
+            setViewfinderImageUrl(imageUrl);
+            setActiveModal('viewfinder');
+          }}
+        />
+      )}
+
       {viewMode === 'observatory' && activeModal === 'aetheros_portal' && (
         <AetherosPortalModal
           isOpen={true}
           onClose={() => setActiveModal(null)}
           onOpenBench={() => setActiveModal('bench')}
-          onOpenViewfinder={() => setActiveModal('viewfinder')}
+          onOpenViewfinder={() => {
+            setViewfinderImageUrl(null);
+            setActiveModal('viewfinder');
+          }}
         />
       )}
 
       {viewMode === 'observatory' && activeModal === 'viewfinder' && (
         <JWSTLiveViewfinder
           initialTargetId={viewfinderTargetId}
-          onClose={() => setActiveModal(null)}
+          initialImageUrl={viewfinderImageUrl}
+          onClose={() => {
+            setViewfinderImageUrl(null);
+            setActiveModal(null);
+          }}
           onLaunch4DFeed={handleLaunch4DFeed}
         />
       )}
@@ -1289,6 +1407,19 @@ export default function App() {
           currentTimeMs={currentTimeMs}
           onFlyToTarget={(targetId) => {
             handleSelectObject(targetId);
+          }}
+        />
+      )}
+
+      {viewMode === 'observatory' && activeModal === 'research_log' && (
+        <ResearchLogModal
+          onClose={() => setActiveModal(null)}
+          currentTargetId={selectedId || 'jwst'}
+          currentTimeMs={currentTimeMs}
+          gimbalAttitude={gimbalAttitude}
+          activeWavelengthUm={live4DFeed?.wavelengthUm}
+          onJumpToEntry={(targetId, timeMs) => {
+            handleJumpDate(timeMs, targetId);
           }}
         />
       )}

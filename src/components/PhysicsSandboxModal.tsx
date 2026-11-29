@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sliders, Zap, RefreshCw, BarChart3, Database, Check, AlertCircle, Play, Pause } from 'lucide-react';
+import { Sliders, Zap, RefreshCw, BarChart3, Database, Check, AlertCircle, Play, Pause, Minimize2, Maximize2, X } from 'lucide-react';
 import { useAuth } from './AuthContext';
 
 interface PhysicsSandboxModalProps {
@@ -22,6 +22,7 @@ export const PhysicsSandboxModal: React.FC<PhysicsSandboxModalProps> = ({ onClos
 
   const [isSimulating, setIsSimulating] = useState<boolean>(true);
   const [savedToDb, setSavedToDb] = useState<boolean>(false);
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -269,34 +270,73 @@ export const PhysicsSandboxModal: React.FC<PhysicsSandboxModalProps> = ({ onClos
     }
   };
 
+  if (isMinimized) {
+    return (
+      <div className="fixed bottom-3 right-3 sm:right-4 z-50 flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-slate-950/96 px-3.5 py-2 shadow-2xl font-mono text-xs text-slate-100 pointer-events-auto">
+        <Zap className="w-4 h-4 text-cyan-400 shrink-0" />
+        <span className="font-bold text-cyan-300 uppercase tracking-wider">Physics Sandbox</span>
+        <span className="text-[11px] text-slate-400 tabular-nums">G={gravitationalConstant}x</span>
+        <button
+          type="button"
+          onClick={() => setIsMinimized(false)}
+          className="min-h-8 min-w-8 px-1.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors"
+          title="Restore Physics Sandbox"
+          aria-label="Restore Physics Sandbox"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-8 min-w-8 px-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center transition-colors"
+          aria-label="Close Physics Sandbox"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
-      <div className="relative w-full max-w-4xl rounded-2xl border border-cyan-500/40 bg-slate-950/95 p-6 shadow-2xl text-slate-100 flex flex-col max-h-[92vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+      <div className="relative w-full max-w-4xl rounded-2xl border border-cyan-500/40 bg-slate-950/98 p-6 shadow-2xl text-slate-100 flex flex-col max-h-[92vh] overflow-y-auto">
         {/* HEADER */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-cyan-500/20 border border-cyan-500/40 text-cyan-300">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 rounded-xl bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 shrink-0">
               <Zap className="w-6 h-6 animate-pulse" />
             </div>
-            <div>
-              <h2 className="text-xl font-bold font-mono tracking-tight bg-gradient-to-r from-cyan-400 via-indigo-300 to-amber-300 bg-clip-text text-transparent flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold font-mono tracking-tight bg-gradient-to-r from-cyan-400 via-indigo-300 to-amber-300 bg-clip-text text-transparent flex flex-wrap items-center gap-2">
                 ASTROPHYSICS &amp; GRAVITY SANDBOX
                 <span className="text-[10px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
                   REAL-TIME SIMULATOR
                 </span>
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 truncate">
                 Adjust Gravitational Constant G, Photometric Noise σ, and Stellar Mass to observe Keplerian dynamics in real time
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsMinimized(true)}
+              className="min-h-9 min-w-9 rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition flex items-center justify-center"
+              title="Minimize Physics Sandbox"
+              aria-label="Minimize Physics Sandbox"
+            >
+              <Minimize2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-9 min-w-9 rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition flex items-center justify-center"
+              aria-label="Close Physics Sandbox"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* PRESET EXPERIMENTS BUTTONS */}

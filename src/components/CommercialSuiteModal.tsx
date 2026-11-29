@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Minimize2, Maximize2, X } from 'lucide-react';
 
 interface CommercialSuiteModalProps {
   isOpen: boolean;
@@ -15,30 +16,69 @@ export const CommercialSuiteModal: React.FC<CommercialSuiteModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'museums' | 'academia' | 'pro'>('museums');
   const [pilotSubmitted, setPilotSubmitted] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
 
   if (!isOpen) return null;
 
+  if (isMinimized) {
+    return (
+      <div className="fixed bottom-3 right-3 sm:right-4 z-50 flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-slate-950/96 px-3.5 py-2 shadow-2xl font-mono text-xs text-slate-100 pointer-events-auto">
+        <span className="h-2 w-2 rounded-full bg-cyan-400 shrink-0" />
+        <span className="font-bold text-cyan-300 uppercase tracking-wider">Enterprise Suite</span>
+        <button
+          type="button"
+          onClick={() => setIsMinimized(false)}
+          className="min-h-8 min-w-8 px-1.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors"
+          title="Restore Enterprise Suite"
+          aria-label="Restore Enterprise Suite"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-8 min-w-8 px-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center transition-colors"
+          aria-label="Close Enterprise Suite"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-      <div className="relative w-full max-w-4xl rounded-2xl border border-cyan-500/30 bg-slate-950/90 p-6 shadow-2xl text-slate-100 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+      <div className="relative w-full max-w-4xl rounded-2xl border border-cyan-500/30 bg-slate-950/98 p-6 shadow-2xl text-slate-100 max-h-[90vh] overflow-y-auto">
         
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-          <div>
-            <h2 className="text-2xl font-bold tracking-tight bg-gradient-to-r from-cyan-400 to-indigo-400 bg-clip-text text-transparent">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-4 gap-3">
+          <div className="min-w-0">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight bg-gradient-to-r from-cyan-400 to-indigo-400 bg-clip-text text-transparent">
               AetherOS Enterprise &amp; Educational Editions
             </h2>
             <p className="text-xs text-slate-400">
               Interactive 3D Astrophysics Software for Planetariums, Universities &amp; Creators
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsMinimized(true)}
+              className="min-h-9 min-w-9 rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition flex items-center justify-center"
+              title="Minimize Enterprise Suite"
+              aria-label="Minimize Enterprise Suite"
+            >
+              <Minimize2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-9 min-w-9 rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition flex items-center justify-center"
+              aria-label="Close Enterprise Suite"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Audience Selector Tabs */}

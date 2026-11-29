@@ -1,69 +1,57 @@
-import React, { useState, useEffect } from 'react';
-import { Wifi, WifiOff } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Radio, RefreshCw } from 'lucide-react';
+import { useLiveSpaceTelemetry } from '../hooks/useLiveSpaceTelemetry';
 
-interface WSStatus {
-  readyState: number;
-  label: string;
+interface WSStatusBadgeProps {
+  onClick?: () => void;
 }
 
-declare global {
-  interface Window {
-    __wsState?: WSStatus;
-  }
-}
-
-export const WSStatusBadge: React.FC = () => {
-  const [status, setStatus] = useState<WSStatus>(
-    () => window.__wsState || { readyState: 1, label: 'CONNECTED' }
-  );
+export const WSStatusBadge: React.FC<WSStatusBadgeProps> = ({ onClick }) => {
+  const { data, status, clockOffsetMs } = useLiveSpaceTelemetry();
+  const [utcNow, setUtcNow] = useState<string>(() => new Date().toISOString().slice(11, 19));
 
   useEffect(() => {
-    const handleStateChange = (e: Event) => {
-      const customEvt = e as CustomEvent<WSStatus>;
-      if (customEvt.detail) {
-        setStatus(customEvt.detail);
-      }
-    };
+    const id = setInterval(() => {
+      setUtcNow(new Date(Date.now() + clockOffsetMs).toISOString().slice(11, 19));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [clockOffsetMs]);
 
-    window.addEventListener('ws-status-change', handleStateChange);
-    return () => {
-      window.removeEventListener('ws-status-change', handleStateChange);
-    };
-  }, []);
+  const isLive = status === 'live';
+  const activeFeedsCount = data
+    ? [data.sourceHealth.swpc, data.sourceHealth.iss, data.sourceHealth.dsn].filter(Boolean).length
+    : 0;
 
-  const isConnected = status.readyState === 1;
+  const badgeTitle = data
+    ? `Live SSE Telemetry · SWPC ${data.sourceHealth.swpc ? 'OK' : 'N/A'} · ISS ${
+        data.sourceHealth.iss ? 'OK' : 'N/A'
+      } · DSN ${data.sourceHealth.dsn ? 'OK' : 'N/A'}`
+    : 'Connecting to real-time space telemetry stream';
 
   return (
-    <div
-      className={`min-h-10 px-3 py-1.5 text-xs font-mono rounded border transition-colors flex items-center gap-2 shadow-lg ${
-        isConnected
-          ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
-          : 'border-amber-500/40 bg-amber-950/40 text-amber-300 animate-pulse'
+    <button
+      type="button"
+      onClick={onClick}
+      className={`min-h-9 px-2.5 py-1 text-xs font-mono rounded-lg border transition-colors flex items-center gap-2 shadow-lg whitespace-nowrap shrink-0 tabular-nums ${
+        isLive
+          ? 'border-signal/40 bg-surface/94 text-signal hover:bg-raised'
+          : 'border-amber-500/40 bg-amber-950/40 text-amber-300'
       }`}
-      title={`WebSocket Connection State: ${status.label} (readyState: ${status.readyState})`}
+      title={badgeTitle}
     >
-      <span className="relative flex h-2 w-2">
-        {isConnected ? (
-          <>
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-          </>
-        ) : (
-          <>
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500" />
-          </>
-        )}
-      </span>
-
-      {isConnected ? (
-        <Wifi className="w-3.5 h-3.5 text-emerald-400" />
+      {isLive ? (
+        <Radio className="w-3.5 h-3.5 text-signal shrink-0" />
       ) : (
-        <WifiOff className="w-3.5 h-3.5 text-amber-400" />
+        <RefreshCw className="w-3.5 h-3.5 text-amber-400 animate-spin shrink-0" />
       )}
       <span className="font-bold uppercase tracking-wider text-[11px]">
-        {isConnected ? 'WS CONNECTED' : 'WS RECONNECTING'}
+        {isLive ? `LIVE · ${utcNow} UTC` : 'SYNCING SSE'}
       </span>
-    </div>
+      {isLive && data && (
+        <span className="hidden xl:inline text-[10px] text-muted">
+          {data.spaceWeather.solarWindSpeedKmS ? `${data.spaceWeather.solarWindSpeedKmS}km/s` : `${activeFeedsCount}/3 feeds`}
+        </span>
+      )}
+    </button>
   );
 };

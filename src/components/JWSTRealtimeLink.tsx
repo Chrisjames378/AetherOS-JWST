@@ -227,13 +227,9 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
       {/* 1. STATUS HEADER */}
       <div className="flex items-center justify-between gap-2 border-b border-line pb-2">
         <div className="flex items-center gap-2">
-          <span
-            className={`h-2.5 w-2.5 rounded-full ${
-              isConnected
-                ? 'bg-signal shadow-[0_0_8px_#2fdbc4] animate-pulse'
-                : isAcquiring
-                ? 'bg-flare shadow-[0_0_8px_#e3a23b] animate-ping'
-                : 'bg-danger'
+          <Radio
+            className={`w-4 h-4 shrink-0 ${
+              isConnected ? 'text-signal' : isAcquiring ? 'text-flare' : 'text-danger'
             }`}
           />
           <div>
@@ -286,7 +282,7 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
       {onOpenViewfinder && (
         <div className="border border-flare/50 bg-flare/10 p-2.5 rounded flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-mono">
-            <Camera className="w-4 h-4 text-flare animate-pulse" />
+            <Camera className="w-4 h-4 text-flare shrink-0" />
             <div>
               <span className="font-bold text-fg block text-[11px]">
                 LIVE JWST OPTICAL BORESIGHT STREAM
@@ -408,7 +404,7 @@ export const JWSTRealtimeLink: React.FC<{ onOpenViewfinder?: () => void }> = ({
             <Terminal className="w-3 h-3 text-flare" />
             LIVE TELEMETRY PACKET LOG
           </span>
-          <span className="text-signal animate-pulse">STREAM ACTIVE</span>
+          <span className="text-signal font-semibold">STREAM ACTIVE</span>
         </div>
 
         <div

@@ -17,7 +17,9 @@ import {
   ZoomOut,
   RotateCcw,
   Crosshair,
+  Layers,
 } from 'lucide-react';
+import { useLiveImagery } from '../utils/liveImagery';
 import {
   CameraPositionReadout,
   CameraVantage,
@@ -83,10 +85,21 @@ export const Live4DTargetFeed: React.FC<Live4DTargetFeedProps> = ({
   });
   const [fpsHistory, setFpsHistory] = useState<number[]>([60, 60, 60, 60, 60]);
 
+  const { bundle: imageryBundle } = useLiveImagery(target.catalogId || target.id);
+  const [plateMode, setPlateMode] = useState<'4d' | 'fused' | 'real'>('4d');
+  const [plateIdx, setPlateIdx] = useState<number>(0);
+
+  const plates = [
+    ...(imageryBundle?.targetImages || []),
+    ...(imageryBundle?.liveFeeds || []),
+  ];
+  const currentPlate = plates[plateIdx % Math.max(plates.length, 1)] || null;
+
   useEffect(() => {
     setWavelengthUm(initialWavelengthUm ?? target.defaultWavelengthUm);
     setCameraVantage('DEFAULT');
     setVantageSeq((s) => s + 1);
+    setPlateIdx(0);
   }, [target.id, initialWavelengthUm, target.defaultWavelengthUm]);
 
   const handlePerfUpdate = useCallback((stats: ViewportPerfStats) => {
@@ -146,7 +159,7 @@ export const Live4DTargetFeed: React.FC<Live4DTargetFeedProps> = ({
       {/* Header Bar */}
       <div className="flex items-center justify-between gap-2 px-3 py-2 bg-bg border-b border-line">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="h-2 w-2 rounded-full bg-signal shrink-0" />
+          <Compass className="w-3.5 h-3.5 text-signal shrink-0" />
           <div className="min-w-0">
             <div className="text-[10px] font-bold tracking-wider text-signal uppercase truncate">
               LIVE 4D TARGET FEED · {target.instrument}
@@ -206,6 +219,8 @@ export const Live4DTargetFeed: React.FC<Live4DTargetFeedProps> = ({
               cameraVantage={cameraVantage}
               vantageSeq={vantageSeq}
               panNudge={panNudge}
+              realImageUrl={currentPlate?.imageUrl || null}
+              realImageBlend={plateMode === '4d' ? 0 : plateMode === 'fused' ? 0.55 : 0.96}
               onPerformanceUpdate={handlePerfUpdate}
               onCameraMove={setCamPos}
             />
@@ -415,6 +430,33 @@ export const Live4DTargetFeed: React.FC<Live4DTargetFeedProps> = ({
                 <Grid3X3 className="w-3 h-3" />
                 Metric
               </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setPlateMode((m) => (m === '4d' ? 'fused' : m === 'fused' ? 'real' : '4d'))
+                }
+                className={`px-2 py-1 rounded border flex items-center gap-1 shrink-0 ${
+                  plateMode !== '4d'
+                    ? 'border-flare/50 bg-flare/15 text-flare font-bold'
+                    : 'border-line bg-surface text-muted'
+                }`}
+                title="Cycle 4D Sim / Fused NASA Plate / Real NASA Plate"
+              >
+                <Layers className="w-3 h-3" />
+                {plateMode === '4d' ? '4D' : plateMode === 'fused' ? 'Fused' : 'NASA'}
+              </button>
+
+              {plates.length > 1 && plateMode !== '4d' && (
+                <button
+                  type="button"
+                  onClick={() => setPlateIdx((i) => (i + 1) % plates.length)}
+                  className="px-1.5 py-1 rounded border border-line bg-surface hover:bg-raised text-signal font-bold shrink-0"
+                  title={currentPlate ? `Plate: ${currentPlate.title}` : 'Next NASA Plate'}
+                >
+                  #{(plateIdx % plates.length) + 1}
+                </button>
+              )}
 
               <div className="flex-1 flex items-center gap-1.5 min-w-0">
                 <Sliders className="w-3 h-3 text-flare shrink-0" />

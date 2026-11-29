@@ -1,8 +1,12 @@
 import React, { useRef, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Glasses } from 'lucide-react';
+import { Glasses, Minimize2, Maximize2, Sparkles } from 'lucide-react';
 import { haptics } from '../utils/haptics';
+import {
+  createConstellationSkyOverlays,
+  ConstellationOverlaysHandle,
+} from './ConstellationSkyOverlays';
 import {
   CelestialSpec,
   CELESTIAL_OBJECTS,
@@ -40,6 +44,8 @@ interface CosmicCanvasProps {
   targetFlyId?: string | null;
   targetFlyNonce?: number;
   hudVisible?: boolean;
+  showConstellationOverlays?: boolean;
+  onToggleConstellationOverlays?: () => void;
 }
 
 // Initial Sun & Solar System location computed from real-time Milky Way kinematics
@@ -651,6 +657,8 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
   targetFlyId,
   targetFlyNonce,
   hudVisible = true,
+  showConstellationOverlays = true,
+  onToggleConstellationOverlays,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -701,10 +709,18 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
   const solarApexArrowRef = useRef<THREE.ArrowHelper | null>(null);
   const spurBeaconRef = useRef<THREE.Object3D | null>(null);
   const constellationLinesRef = useRef<THREE.LineSegments | null>(null);
+  const constellationOverlaysRef = useRef<ConstellationOverlaysHandle | null>(null);
+  const constellationOverlayFactorRef = useRef<number>(showConstellationOverlays ? 1 : 0);
+  const showConstellationOverlaysRef = useRef<boolean>(showConstellationOverlays);
+  showConstellationOverlaysRef.current = showConstellationOverlays;
+  const activeCategoriesRef = useRef<Record<CelestialCategory, boolean>>(activeCategories);
+  activeCategoriesRef.current = activeCategories;
   const solarGalacticPosRef = useRef<THREE.Vector3>(new THREE.Vector3(SOLAR_GALACTIC_OFFSET.x, SOLAR_GALACTIC_OFFSET.y, SOLAR_GALACTIC_OFFSET.z));
 
   const galacticState = computeSolarGalacticState(currentTimeMs);
   const [showGalacticTelemetry, setShowGalacticTelemetry] = useState<boolean>(false);
+  const [galacticHudMinimized, setGalacticHudMinimized] = useState<boolean>(false);
+  const [scaleBarMinimized, setScaleBarMinimized] = useState<boolean>(false);
 
   // Dark Matter Halos & WebGL Filament Materials references
   const darkMatterMaterialsRef = useRef<THREE.ShaderMaterial[]>([]);
@@ -995,6 +1011,14 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
       scene.add(constelLines);
       constellationLinesRef.current = constelLines;
     }
+
+    // Build Toggleable 4D Sky Sphere Constellation Overlays (Historical Graticule, Chart Lines & Mythological Art)
+    const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const overlaysHandle = createConstellationSkyOverlays(175.4, maxAniso);
+    overlaysHandle.group.position.copy(currentSolar);
+    overlaysHandle.setVisibilityFactor(showConstellationOverlaysRef.current ? 1 : 0);
+    scene.add(overlaysHandle.group);
+    constellationOverlaysRef.current = overlaysHandle;
 
     texturesRef.current.sun = createSunTexture();
     texturesRef.current.earth = createEarthTexture();
@@ -1408,13 +1432,25 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
       }
 
       // Smooth lerp transition for WebGL Dark Matter Halos & Filaments
-      const targetIntensity = activeCategories.darkmatter ? 1.0 : 0.0;
+      const targetIntensity = activeCategoriesRef.current.darkmatter ? 1.0 : 0.0;
       darkMatterIntensityRef.current += (targetIntensity - darkMatterIntensityRef.current) * 0.08;
 
       darkMatterMaterialsRef.current.forEach((mat) => {
         if (mat.uniforms.uTime) mat.uniforms.uTime.value = time * 0.001;
         if (mat.uniforms.uIntensity) mat.uniforms.uIntensity.value = darkMatterIntensityRef.current;
       });
+
+      // Smooth fade for toggleable 4D Sky Sphere Constellation Overlays
+      if (constellationOverlaysRef.current) {
+        const distFade =
+          currentZoomDistRef.current > 950
+            ? Math.max(0.18, 1 - (currentZoomDistRef.current - 950) / 1400)
+            : 1.0;
+        const targetOverlayFactor = showConstellationOverlaysRef.current ? distFade : 0.0;
+        constellationOverlayFactorRef.current +=
+          (targetOverlayFactor - constellationOverlayFactorRef.current) * 0.12;
+        constellationOverlaysRef.current.setVisibilityFactor(constellationOverlayFactorRef.current);
+      }
 
       if (!renderer.xr.isPresenting) {
         controls.update();
@@ -1456,6 +1492,8 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
       controller1.removeEventListener('selectstart', handleVRSelectStart as any);
       window.removeEventListener('resize', handleResize);
       renderer.domElement.removeEventListener('click', handleCanvasClick);
+      constellationOverlaysRef.current?.dispose();
+      constellationOverlaysRef.current = null;
       scene.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
@@ -1507,6 +1545,9 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
     if (constellationLinesRef.current) {
       constellationLinesRef.current.position.set(solarWorld.x, solarWorld.y, solarWorld.z);
       constellationLinesRef.current.visible = activeCategories.constellation ?? true;
+    }
+    if (constellationOverlaysRef.current) {
+      constellationOverlaysRef.current.group.position.set(solarWorld.x, solarWorld.y, solarWorld.z);
     }
 
     const sunVecTmp = new THREE.Vector3(solarWorld.x, solarWorld.y, solarWorld.z);
@@ -1747,15 +1788,49 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
         className="w-full h-full touch-none cursor-grab active:cursor-grabbing"
       />
 
-      {/* SCALE & PRESET CONTROL BAR (Clean, No backdrop-blur over WebGL) */}
+      {/* SCALE & PRESET CONTROL BAR (Minimizable, No backdrop-blur over WebGL) */}
       {hudVisible && (
+        scaleBarMinimized ? (
+          <div className="pointer-events-auto absolute top-16 left-3 sm:left-4 z-20 flex items-center gap-1.5 bg-surface/94 px-2.5 py-1 border border-line rounded-lg shadow-xl">
+            <span className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded border uppercase truncate max-w-[190px] ${scaleBadge.color}`}>
+              {scaleBadge.label.split('—')[0]}
+            </span>
+            {onToggleConstellationOverlays && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.tap();
+                  onToggleConstellationOverlays();
+                }}
+                className={`min-h-9 sm:min-h-7 px-2 text-[10px] font-mono border rounded flex items-center gap-1 ${
+                  showConstellationOverlays
+                    ? 'border-amber-400/70 bg-amber-500/20 text-amber-200 font-bold'
+                    : 'border-line bg-bg text-muted hover:text-fg'
+                }`}
+                title="Toggle 4D Constellation Overlays"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Constellations</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setScaleBarMinimized(false)}
+              className="min-h-9 sm:min-h-7 px-2 text-[10px] font-mono border border-line bg-bg hover:bg-raised text-fg rounded flex items-center gap-1"
+              title="Expand Scale & Preset Bar"
+            >
+              <Maximize2 className="w-3 h-3 text-signal" />
+              <span>Presets</span>
+            </button>
+          </div>
+        ) : (
         <div className="pointer-events-auto absolute top-16 left-3 sm:left-4 z-20 flex items-center gap-1.5 overflow-x-auto bg-surface/94 px-2.5 py-1.5 border border-line rounded-lg shadow-2xl max-w-[calc(100vw-24px)]">
-          <span className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded border uppercase tracking-wider ${scaleBadge.color}`}>
+          <span className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded border uppercase tracking-wider whitespace-nowrap ${scaleBadge.color}`}>
             {scaleBadge.label}
           </span>
 
           {activeCategories.darkmatter && (
-            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 uppercase tracking-wider">
+            <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 uppercase tracking-wider whitespace-nowrap">
               Dark Matter Web
             </span>
           )}
@@ -1817,6 +1892,24 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
             >
               Orion
             </button>
+            {onToggleConstellationOverlays && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.tap();
+                  onToggleConstellationOverlays();
+                }}
+                className={`min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border rounded transition-colors whitespace-nowrap flex items-center gap-1 ${
+                  showConstellationOverlays
+                    ? 'border-amber-400/70 bg-amber-500/20 text-amber-200 font-bold'
+                    : 'border-line/60 bg-bg text-muted hover:text-fg'
+                }`}
+                title="Project historical star chart lines & mythological artistic renditions onto the 4D sky sphere"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Constellation Art</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => jumpScale('milkyway')}
@@ -1846,6 +1939,7 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
               onClick={() => {
                 haptics.tap();
                 setShowGalacticTelemetry(!showGalacticTelemetry);
+                setGalacticHudMinimized(false);
               }}
               className={`min-h-9 sm:min-h-7 px-2.5 text-[11px] font-mono border rounded transition-colors whitespace-nowrap ${
                 showGalacticTelemetry
@@ -1878,8 +1972,18 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
               <Glasses className="w-3.5 h-3.5" />
               <span>{inXR ? 'Exit VR' : 'Enter VR'}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setScaleBarMinimized(true)}
+              className="min-h-9 sm:min-h-7 px-2 text-[11px] font-mono border border-line/60 bg-bg hover:bg-raised text-muted hover:text-fg rounded transition-colors flex items-center justify-center"
+              title="Minimize Scale & Preset Bar"
+              aria-label="Minimize Scale & Preset Bar"
+            >
+              <Minimize2 className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
+        )
       )}
 
       {hudVisible && xrNotice && (
@@ -1890,19 +1994,52 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
 
       {/* REAL-TIME GALACTIC ORBIT KINEMATICS FLOATING HUD */}
       {hudVisible && showGalacticTelemetry && (
+        galacticHudMinimized ? (
+          <div className="pointer-events-auto absolute top-28 left-3 sm:left-4 z-20 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface/95 border border-amber-500/40 shadow-2xl font-mono text-[11px] text-fg">
+            <span className="font-bold text-amber-300 uppercase">Galactic HUD</span>
+            <span className="text-signal">230 km/s</span>
+            <button
+              type="button"
+              onClick={() => setGalacticHudMinimized(false)}
+              className="p-1 rounded hover:bg-raised text-muted hover:text-fg"
+              title="Expand Galactic HUD"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowGalacticTelemetry(false)}
+              className="p-1 rounded hover:bg-raised text-muted hover:text-fg"
+              title="Close Galactic HUD"
+            >
+              ✕
+            </button>
+          </div>
+        ) : (
         <div className="pointer-events-auto absolute top-28 left-3 sm:left-4 z-20 w-80 max-w-[90vw] p-3 rounded-lg bg-surface/95 border border-line shadow-2xl font-mono text-xs text-fg space-y-2">
           <div className="flex items-center justify-between border-b border-line/60 pb-1.5">
             <span className="font-bold text-amber-300 uppercase text-[11px]">
               Solar Galactic Orbit Kinematics
             </span>
-            <button
-              type="button"
-              onClick={() => setShowGalacticTelemetry(false)}
-              className="text-muted hover:text-fg text-sm leading-none"
-              title="Close Galactic Telemetry HUD"
-            >
-              ✕
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setGalacticHudMinimized(true)}
+                className="p-1 text-muted hover:text-fg rounded hover:bg-raised"
+                title="Minimize Galactic Telemetry HUD"
+                aria-label="Minimize Galactic Telemetry HUD"
+              >
+                <Minimize2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGalacticTelemetry(false)}
+                className="p-1 text-muted hover:text-fg text-sm leading-none rounded hover:bg-raised"
+                title="Close Galactic Telemetry HUD"
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
           <div className="space-y-1 text-[11px]">
@@ -1951,6 +2088,7 @@ export const CosmicCanvas: React.FC<CosmicCanvasProps> = ({
             </button>
           </div>
         </div>
+        )
       )}
     </div>
   );

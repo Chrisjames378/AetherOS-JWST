@@ -12,7 +12,11 @@ import {
   RefreshCw,
   Sliders,
   ShieldCheck,
+  Minimize2,
+  Maximize2,
+  Radio,
 } from 'lucide-react';
+import { useLiveSpaceTelemetry } from '../hooks/useLiveSpaceTelemetry';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -82,12 +86,14 @@ function generateInitialTelemetry(): TelemetryPoint[] {
 }
 
 export const AnalystPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { data: liveSpace, status: sseStatus } = useLiveSpaceTelemetry();
   const [activeTab, setActiveTab] = useState<'telemetry' | 'chat' | 'log'>('telemetry');
   const [metricSubTab, setMetricSubTab] = useState<'all' | 'power' | 'thermal' | 'drift'>('all');
 
   // Telemetry stream state
   const [telemetryData, setTelemetryData] = useState<TelemetryPoint[]>(generateInitialTelemetry);
   const [isLiveStreaming, setIsLiveStreaming] = useState<boolean>(true);
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
 
   // Chat & Log state
   const [messages, setMessages] = useState<ChatMessage[]>(DEFAULT_MESSAGES);
@@ -235,23 +241,64 @@ export const AnalystPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     return null;
   };
 
-  return (
-    <aside className="pointer-events-auto mb-3 flex max-h-[82vh] sm:max-h-[85vh] w-full max-w-xl flex-col self-start border border-line bg-surface/95 backdrop-blur-md shadow-2xl rounded overflow-hidden">
-      {/* 1. HEADER */}
-      <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-line bg-bg/50">
-        <div className="flex items-center space-x-2">
-          <Bot className="w-4 h-4 text-flare animate-pulse" />
-          <h2 className="font-mono text-xs tracking-widest text-flare font-bold">
-            OBSERVATORY ANALYST & TELEMETRY
-          </h2>
-        </div>
+  if (isMinimized) {
+    return (
+      <aside className="pointer-events-auto mb-3 self-start flex items-center gap-2 rounded-xl border border-line bg-surface/96 px-3 py-2 shadow-2xl font-mono text-xs text-fg">
+        <Bot className="w-3.5 h-3.5 text-flare shrink-0" />
+        <span className="font-bold text-flare tracking-wider uppercase">ANALYST</span>
+        <span className="text-[11px] text-muted tabular-nums">
+          {latest.solarPowerW}W · {latest.tempMiriK}K
+        </span>
+        <button
+          type="button"
+          onClick={() => setIsMinimized(false)}
+          className="min-h-8 min-w-8 px-1.5 rounded border border-line bg-bg/70 hover:bg-raised text-fg flex items-center justify-center transition-colors"
+          title="Expand Observatory Analyst"
+          aria-label="Expand Observatory Analyst"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
         <button
           type="button"
           onClick={onClose}
-          className="min-h-8 px-2 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded"
+          className="min-h-8 min-w-8 px-1.5 rounded text-muted hover:text-fg hover:bg-raised flex items-center justify-center transition-colors"
+          aria-label="Close Observatory Analyst"
         >
           <X className="w-4 h-4" />
         </button>
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="pointer-events-auto mb-3 flex max-h-[82vh] sm:max-h-[85vh] w-full max-w-xl flex-col self-start border border-line bg-surface/96 shadow-2xl rounded overflow-hidden">
+      {/* 1. HEADER */}
+      <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-line bg-bg/50">
+        <div className="flex items-center space-x-2">
+          <Bot className="w-4 h-4 text-flare shrink-0" />
+          <h2 className="font-mono text-xs tracking-widest text-flare font-bold">
+            OBSERVATORY ANALYST &amp; TELEMETRY
+          </h2>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsMinimized(true)}
+            className="min-h-8 min-w-8 px-1.5 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded flex items-center justify-center"
+            title="Minimize Observatory Analyst"
+            aria-label="Minimize Observatory Analyst"
+          >
+            <Minimize2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-8 min-w-8 px-1.5 text-sm text-muted hover:text-fg hover:bg-raised transition-colors rounded flex items-center justify-center"
+            aria-label="Close Observatory Analyst"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* 2. TOP TABS */}
@@ -301,12 +348,60 @@ export const AnalystPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => 
         {/* TAB 1: TELEMETRY METRICS */}
         {activeTab === 'telemetry' && (
           <div className="space-y-4 font-mono">
+            {/* Live Upstream Space Environment (NOAA SWPC + ISS + NASA DSN) */}
+            {liveSpace && (
+              <div className="rounded border border-signal/35 bg-bg/85 p-2.5 space-y-2">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-bold text-signal flex items-center gap-1.5">
+                    <Radio className="w-3.5 h-3.5" />
+                    LIVE SPACE ENVIRONMENT (SSE · {sseStatus.toUpperCase()})
+                  </span>
+                  <span className="text-muted tabular-nums">
+                    {liveSpace.serverTimeIso.slice(11, 19)} UTC
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] tabular-nums">
+                  <div className="bg-surface/80 border border-line/60 rounded p-1.5">
+                    <span className="text-muted block text-[9px]">SOLAR WIND</span>
+                    <span className="font-bold text-flare">
+                      {liveSpace.spaceWeather.solarWindSpeedKmS !== null
+                        ? `${liveSpace.spaceWeather.solarWindSpeedKmS} km/s`
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="bg-surface/80 border border-line/60 rounded p-1.5">
+                    <span className="text-muted block text-[9px]">X-RAY / KP</span>
+                    <span className="font-bold text-fg">
+                      {liveSpace.spaceWeather.xrayClass || '—'} · Kp{' '}
+                      {liveSpace.spaceWeather.kpIndex !== null ? liveSpace.spaceWeather.kpIndex : '—'}
+                    </span>
+                  </div>
+                  <div className="bg-surface/80 border border-line/60 rounded p-1.5">
+                    <span className="text-muted block text-[9px]">ISS ORBIT</span>
+                    <span className="font-bold text-signal">
+                      {liveSpace.iss.latitude !== null && liveSpace.iss.longitude !== null
+                        ? `${liveSpace.iss.latitude.toFixed(1)}°, ${liveSpace.iss.longitude.toFixed(1)}°`
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="bg-surface/80 border border-line/60 rounded p-1.5">
+                    <span className="text-muted block text-[9px]">DSN CARRIERS</span>
+                    <span className="font-bold text-fg">
+                      {liveSpace.dsn.activeCarriers !== null
+                        ? `${liveSpace.dsn.activeCarriers} active`
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Real-time Summary Header Cards */}
             <div className="flex items-center justify-between border-b border-line/60 pb-2">
               <div className="flex items-center gap-2 text-xs">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    isLiveStreaming ? 'bg-signal shadow-[0_0_8px_#2fdbc4] animate-pulse' : 'bg-muted'
+                <Activity
+                  className={`w-3.5 h-3.5 ${
+                    isLiveStreaming ? 'text-signal' : 'text-muted'
                   }`}
                 />
                 <span className="font-semibold text-fg text-[11px]">

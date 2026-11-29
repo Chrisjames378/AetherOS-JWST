@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowRight,
   Compass,
@@ -7,8 +7,15 @@ import {
   X,
   Orbit,
   ChevronDown,
+  Radio,
+  Image as ImageIcon,
+  Sun,
+  Globe,
+  RefreshCw,
 } from 'lucide-react';
 import { AETHEROS_FAQ_ITEMS } from './FAQModal';
+import { useLiveSpaceTelemetry } from '../hooks/useLiveSpaceTelemetry';
+import { useLiveImagery, IngestedSpaceImage } from '../utils/liveImagery';
 import heroJwstImg from '../assets/images/landing_hero_jwst_1795865209144.jpg';
 import milkyWayImg from '../assets/images/landing_milkyway_spiral_1795865211106.jpg';
 import voyagerImg from '../assets/images/landing_voyager_interstellar_1795865212031.jpg';
@@ -192,19 +199,52 @@ interface LandingPageProps {
     isoDate?: string;
     openViewfinder?: boolean;
     openViewfinderTarget?: string;
+    openViewfinderImageUrl?: string;
   }) => void;
   onOpenAIGuide: () => void;
+  onOpenLiveImagery?: () => void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   onEnterObservatory,
   onOpenAIGuide,
+  onOpenLiveImagery,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [siteFilter, setSiteFilter] = useState<'all' | 'nasa' | 'telemetry' | 'agencies'>('all');
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [galaxyImgFailed, setGalaxyImgFailed] = useState(false);
   const [voyagerImgFailed, setVoyagerImgFailed] = useState(false);
+  const [failedLiveIds, setFailedLiveIds] = useState<Record<string, boolean>>({});
+
+  const { data: liveTelemetry, status: sseStatus, clockOffsetMs } = useLiveSpaceTelemetry();
+  const { bundle: liveImagery, loading: imageryLoading, refresh: refreshImagery } = useLiveImagery('jwst');
+  const [liveClockStr, setLiveClockStr] = useState<string>(() =>
+    new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+  );
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setLiveClockStr(
+        new Date(Date.now() + clockOffsetMs).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
+      );
+    }, 1000);
+    return () => clearInterval(id);
+  }, [clockOffsetMs]);
+
+  const featuredLivePlates: Array<{ plate: IngestedSpaceImage; viewfinderTarget: string; catalogId: string }> = (() => {
+    if (!liveImagery) return [];
+    const earth = liveImagery.earthLive || liveImagery.liveFeeds.find((f) => f.id === 'noaa-aurora-north');
+    const sdo171 = liveImagery.liveFeeds.find((f) => f.id === 'sdo-aia-171');
+    const lasco = liveImagery.liveFeeds.find((f) => f.id === 'soho-lasco-c3');
+    const webb = liveImagery.targetImages[0];
+    const items: Array<{ plate: IngestedSpaceImage; viewfinderTarget: string; catalogId: string }> = [];
+    if (sdo171) items.push({ plate: sdo171, viewfinderTarget: 'carina', catalogId: 'sun' });
+    if (earth) items.push({ plate: earth, viewfinderTarget: 'k218b_target', catalogId: 'earth' });
+    if (lasco) items.push({ plate: lasco, viewfinderTarget: 'halley_target', catalogId: 'sun' });
+    if (webb) items.push({ plate: webb, viewfinderTarget: 'orion_m42_target', catalogId: 'jwst' });
+    return items.slice(0, 4);
+  })();
 
   const visibleSites =
     siteFilter === 'all'
@@ -229,6 +269,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             aria-label="Primary navigation"
             className="hidden md:flex items-center gap-6 lg:gap-8 text-sm font-medium text-muted"
           >
+            <a
+              href="#live-telemetry"
+              className="hover:text-fg hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              Live Feeds
+            </a>
             <a
               href="#capabilities"
               className="hover:text-fg hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
@@ -428,13 +474,201 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </p>
             </div>
             <div className="p-4 rounded-lg bg-surface border border-line">
-              <p className="text-xs text-muted">Cross-Device Engine</p>
-              <p className="mt-1 text-xl sm:text-2xl font-mono font-semibold tabular-nums text-fg">
-                60 FPS
-                <span className="text-xs font-normal text-muted ml-1.5">Auto-LOD</span>
+              <p className="text-xs text-muted">Synchronized Real-Time UTC</p>
+              <p className="mt-1 text-base sm:text-lg font-mono font-semibold tabular-nums text-signal">
+                {liveClockStr.slice(11)}
+                <span className="text-xs font-normal text-muted ml-1.5">SSE {sseStatus.toUpperCase()}</span>
               </p>
             </div>
           </div>
+        </section>
+
+        {/* 2.5 REAL-TIME SPACE TELEMETRY & LIVE INGESTED IMAGERY */}
+        <section id="live-telemetry" className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-line pb-4">
+            <div>
+              <p className="text-xs font-mono text-signal flex items-center gap-1.5">
+                <Radio className="w-3.5 h-3.5" />
+                <span>Real-Time SSE Telemetry &amp; NASA Optical Ingestion</span>
+              </p>
+              <h2 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-fg">
+                Live Space Conditions Right Now
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={refreshImagery}
+                disabled={imageryLoading}
+                className="min-h-10 px-3.5 rounded-lg border border-line bg-surface hover:bg-raised text-xs font-mono text-fg inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-signal ${imageryLoading ? 'animate-spin' : ''}`} />
+                <span>{imageryLoading ? 'Ingesting Feeds...' : 'Refresh Live Feeds'}</span>
+              </button>
+              {onOpenLiveImagery && (
+                <button
+                  type="button"
+                  onClick={onOpenLiveImagery}
+                  className="min-h-10 px-4 rounded-lg border border-signal/50 bg-signal/15 hover:bg-signal/25 text-xs font-mono font-semibold text-signal inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>Open Imagery Observatory</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Live Space Telemetry Readouts (NOAA SWPC + ISS + NASA DSN) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 tabular-nums">
+            <button
+              type="button"
+              onClick={() => onEnterObservatory({ targetId: 'iss' })}
+              className="text-left p-4 rounded-xl border border-line bg-surface hover:bg-raised transition-colors space-y-1"
+            >
+              <div className="flex items-center justify-between text-xs text-muted">
+                <span>ISS Live Orbit</span>
+                <Globe className="w-3.5 h-3.5 text-signal" />
+              </div>
+              <div className="font-mono text-base sm:text-lg font-semibold text-fg">
+                {liveTelemetry?.iss.latitude !== null && liveTelemetry?.iss.latitude !== undefined
+                  ? `${liveTelemetry.iss.latitude.toFixed(1)}°, ${liveTelemetry.iss.longitude?.toFixed(1)}°`
+                  : 'Syncing...'}
+              </div>
+              <div className="font-mono text-xs text-signal">
+                {liveTelemetry?.iss.altitudeKm
+                  ? `${liveTelemetry.iss.altitudeKm} km · ${liveTelemetry.iss.velocityKmH?.toLocaleString()} km/h`
+                  : '25544 Groundtrack'}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onEnterObservatory({ targetId: 'sun' })}
+              className="text-left p-4 rounded-xl border border-line bg-surface hover:bg-raised transition-colors space-y-1"
+            >
+              <div className="flex items-center justify-between text-xs text-muted">
+                <span>NOAA Solar Wind</span>
+                <Sun className="w-3.5 h-3.5 text-flare" />
+              </div>
+              <div className="font-mono text-base sm:text-lg font-semibold text-flare">
+                {liveTelemetry?.spaceWeather.solarWindSpeedKmS
+                  ? `${liveTelemetry.spaceWeather.solarWindSpeedKmS} km/s`
+                  : 'Syncing...'}
+              </div>
+              <div className="font-mono text-xs text-muted">
+                {liveTelemetry?.spaceWeather.imfBzNt !== null && liveTelemetry?.spaceWeather.imfBzNt !== undefined
+                  ? `IMF Bz ${liveTelemetry.spaceWeather.imfBzNt} nT · ${liveTelemetry.spaceWeather.solarWindDensityPcm3 ?? '—'} p/cm³`
+                  : 'DSCOVR L1 Plasma'}
+              </div>
+            </button>
+
+            <div className="p-4 rounded-xl border border-line bg-surface space-y-1">
+              <div className="flex items-center justify-between text-xs text-muted">
+                <span>GOES X-Ray &amp; Kp</span>
+                <span className="font-mono text-signal">{liveTelemetry?.spaceWeather.geomagneticScale || 'Nominal'}</span>
+              </div>
+              <div className="font-mono text-base sm:text-lg font-semibold text-fg">
+                {liveTelemetry?.spaceWeather.xrayClass || '—'} · Kp{' '}
+                {liveTelemetry?.spaceWeather.kpIndex !== null && liveTelemetry?.spaceWeather.kpIndex !== undefined
+                  ? liveTelemetry.spaceWeather.kpIndex
+                  : '—'}
+              </div>
+              <div className="font-mono text-xs text-muted">
+                NOAA SWPC Geomagnetic Monitor
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onEnterObservatory({ targetId: 'jwst' })}
+              className="text-left p-4 rounded-xl border border-line bg-surface hover:bg-raised transition-colors space-y-1"
+            >
+              <div className="flex items-center justify-between text-xs text-muted">
+                <span>NASA DSN Carriers</span>
+                <Radio className="w-3.5 h-3.5 text-signal" />
+              </div>
+              <div className="font-mono text-base sm:text-lg font-semibold text-fg">
+                {liveTelemetry?.dsn.activeCarriers !== null && liveTelemetry?.dsn.activeCarriers !== undefined
+                  ? `${liveTelemetry.dsn.activeCarriers} Active Links`
+                  : 'Syncing...'}
+              </div>
+              <div className="font-mono text-xs text-signal truncate">
+                {liveTelemetry?.dsn.jwstStation
+                  ? `JWST Lock: ${liveTelemetry.dsn.jwstStation}`
+                  : 'Goldstone · Madrid · Canberra'}
+              </div>
+            </button>
+          </div>
+
+          {/* 4 Live Ingested NASA / SDO / DSCOVR EPIC Imagery Cards */}
+          {featuredLivePlates.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {featuredLivePlates.map(({ plate, viewfinderTarget }) => {
+                const failed = failedLiveIds[plate.id];
+                return (
+                  <article
+                    key={plate.id}
+                    className="rounded-xl border border-line bg-surface overflow-hidden flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="relative h-44 w-full bg-black overflow-hidden border-b border-line/60 flex items-center justify-center">
+                        {!failed ? (
+                          <img
+                            src={plate.imageUrl}
+                            alt={plate.title}
+                            referrerPolicy="no-referrer"
+                            onError={() => setFailedLiveIds((p) => ({ ...p, [plate.id]: true }))}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center justify-center p-4 text-center text-muted">
+                            <ImageIcon className="w-6 h-6 mb-1" />
+                            <span className="font-mono text-[10px]">Feed re-syncing</span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="p-4 space-y-1.5">
+                        <div className="font-mono text-[11px] text-signal truncate">
+                          {plate.instrument}
+                        </div>
+                        <h3 className="text-sm font-semibold text-fg line-clamp-1">{plate.title}</h3>
+                        <p className="text-xs text-muted line-clamp-2 leading-relaxed">
+                          {plate.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="px-4 pb-4 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onEnterObservatory({
+                            openViewfinder: true,
+                            openViewfinderTarget: viewfinderTarget,
+                            openViewfinderImageUrl: plate.imageUrl,
+                          })
+                        }
+                        className="min-h-9 flex-1 px-3 py-1.5 rounded-lg border border-flare/50 bg-flare/15 hover:bg-flare/25 text-flare font-mono text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <span>Inspect in 4D</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                      <a
+                        href={plate.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-9 px-2.5 rounded-lg border border-line bg-bg hover:bg-raised text-muted hover:text-fg flex items-center justify-center"
+                        title="Open upstream NASA source"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         {/* 3. CORE CAPABILITIES & AI NAVIGATOR (ASYMMETRIC BENTO) */}

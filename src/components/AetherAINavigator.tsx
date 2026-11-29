@@ -9,6 +9,8 @@ import {
   Compass,
   ExternalLink,
   Navigation,
+  Minimize2,
+  Maximize2,
 } from 'lucide-react';
 
 export interface AIActionCommand {
@@ -84,6 +86,7 @@ export const AetherAINavigator: React.FC<AetherAINavigatorProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
 
   const endRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<any>(null);
@@ -233,6 +236,40 @@ export const AetherAINavigator: React.FC<AetherAINavigatorProps> = ({
     ? 'Landing Portal · Real-Time Sky Synced'
     : 'Solar System Overview · L2 Telemetry';
 
+  if (isMinimized) {
+    return (
+      <aside
+        aria-label="AetherAI Real-Time Space Navigator (Minimized)"
+        className="pointer-events-auto fixed bottom-3 right-3 sm:right-4 z-50 flex items-center gap-2 rounded-xl border border-line bg-surface/96 px-3.5 py-2 shadow-2xl text-fg"
+      >
+        <Compass className="w-4 h-4 text-signal shrink-0" />
+        <span className="text-xs font-semibold tracking-tight whitespace-nowrap">
+          AetherAI Guide
+        </span>
+        {isLoading && (
+          <span className="h-2 w-2 rounded-full bg-flare animate-pulse shrink-0" />
+        )}
+        <button
+          type="button"
+          onClick={() => setIsMinimized(false)}
+          className="min-h-8 min-w-8 px-1.5 rounded border border-line bg-bg/70 hover:bg-raised text-fg flex items-center justify-center transition-colors"
+          title="Expand AI Space Guide"
+          aria-label="Expand AI Space Guide"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-8 min-w-8 px-1.5 rounded text-muted hover:text-fg hover:bg-raised flex items-center justify-center transition-colors"
+          aria-label="Close AI guide"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </aside>
+    );
+  }
+
   return (
     <aside
       aria-label="AetherAI Real-Time Space Navigator"
@@ -271,6 +308,16 @@ export const AetherAINavigator: React.FC<AetherAINavigatorProps> = ({
             aria-label={autoSpeak ? 'Mute spoken answers' : 'Read AI answers aloud'}
           >
             {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsMinimized(true)}
+            className="min-h-10 min-w-10 px-2 rounded border border-line bg-surface text-muted hover:text-fg hover:bg-raised flex items-center justify-center transition-colors"
+            title="Minimize AI guide"
+            aria-label="Minimize AI guide"
+          >
+            <Minimize2 className="w-4 h-4" />
           </button>
 
           <button

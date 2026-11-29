@@ -57,7 +57,7 @@ const navigatorFunctionDeclarations: FunctionDeclaration[] = [
         section: {
           type: Type.STRING,
           description:
-            'One of: observatory_3d, landing_page, viewfinder, live_4d_feed, jwst_control, upcoming_events, flare, transit, spectra, lens, fits, physics_sandbox, bench, dsn, analyst, logbook, collab, voice_assistant, aetheros_portal, commercial, faq.',
+            'One of: observatory_3d, landing_page, viewfinder, live_4d_feed, live_imagery, jwst_control, upcoming_events, flare, transit, spectra, lens, fits, physics_sandbox, bench, dsn, analyst, logbook, research_log, collab, voice_assistant, aetheros_portal, commercial, faq.',
         },
       },
       required: ['section'],
@@ -127,6 +127,21 @@ const navigatorFunctionDeclarations: FunctionDeclaration[] = [
         },
       },
       required: ['category', 'visible'],
+    },
+  },
+  {
+    name: 'set_constellation_overlays',
+    description:
+      'Toggle the 4D Constellation Overlays mode showing historical star chart lines, celestial RA/Dec graticule, and mythological engraved atlas artwork on the sky sphere.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        visible: {
+          type: Type.BOOLEAN,
+          description: 'True to project constellation overlays and mythological art onto the 4D sky sphere; false to hide.',
+        },
+      },
+      required: ['visible'],
     },
   },
 ];
@@ -627,6 +642,610 @@ app.get('/api/space/upcoming-events', async (_req, res) => {
   } catch (error: any) {
     console.error('Upcoming astronomical events error:', error);
     res.status(500).json({ error: error?.message || 'Failed to load astronomical events' });
+  }
+});
+
+// =========================================================================
+// 6. REAL-TIME TELEMETRY & LIVE IMAGERY INGESTION ENGINE
+// =========================================================================
+
+// SSRF-strict hostname allowlist for /api/space/image-proxy
+const ALLOWED_IMAGERY_HOSTS = new Set([
+  'sdo.gsfc.nasa.gov',
+  'epic.gsfc.nasa.gov',
+  'images-assets.nasa.gov',
+  'services.swpc.noaa.gov',
+  'apod.nasa.gov',
+  'stsci-opo.org',
+  'cdn.esawebb.org',
+]);
+
+function isAllowedImageryUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return null;
+    if (!ALLOWED_IMAGERY_HOSTS.has(parsed.hostname.toLowerCase())) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function toProxiedImageUrl(remoteUrl: string): string {
+  return `/api/space/image-proxy?url=${encodeURIComponent(remoteUrl)}`;
+}
+
+// 6a. Live NASA JPL Deep Space Network XML Proxy (12s TTL Cache)
+let dsnCache: { xml: string; fetchedAtMs: number } | null = null;
+
+async function fetchLiveDsnXml(): Promise<{ xml: string; isLive: boolean; fetchedAtMs: number }> {
+  const now = Date.now();
+  if (dsnCache && now - dsnCache.fetchedAtMs < 12_000) {
+    return { xml: dsnCache.xml, isLive: true, fetchedAtMs: dsnCache.fetchedAtMs };
+  }
+
+  const res = await fetch('https://eyes.nasa.gov/dsn/data/dsn.xml', {
+    signal: AbortSignal.timeout(5000),
+    headers: { 'User-Agent': 'AetherOS-Observatory/1.0' },
+  });
+  if (!res.ok) {
+    throw new Error(`DSN upstream returned ${res.status}`);
+  }
+  const xml = await res.text();
+  if (!xml.includes('<dsn>')) {
+    throw new Error('Malformed DSN XML payload');
+  }
+  dsnCache = { xml, fetchedAtMs: now };
+  return { xml, isLive: true, fetchedAtMs: now };
+}
+
+function summarizeDsnXml(xml: string): {
+  activeCarriers: number;
+  jwstStation: string | null;
+  activeCraft: string[];
+} {
+  let activeCarriers = 0;
+  let jwstStation: string | null = null;
+  const craftSet = new Set<string>();
+
+  const signalMatches = xml.match(/<(?:upSignal|downSignal)\b[^>]*>/g) || [];
+  for (const tag of signalMatches) {
+    if (/active="true"/.test(tag)) {
+      activeCarriers++;
+      const craftMatch = tag.match(/spacecraft="([^"]+)"/);
+      if (craftMatch?.[1]) {
+        craftSet.add(craftMatch[1]);
+      }
+    }
+  }
+
+  if (craftSet.has('JWST') || craftSet.has('-98')) {
+    const jwstDishMatch = xml.match(/<dish\b[^>]*name="([^"]+)"[\s\S]{0,600}?(?:JWST|-98)/);
+    jwstStation = jwstDishMatch?.[1] || 'DSN Active Carrier';
+  }
+
+  return {
+    activeCarriers,
+    jwstStation,
+    activeCraft: Array.from(craftSet).slice(0, 10),
+  };
+}
+
+app.get('/api/dsn', async (_req, res) => {
+  try {
+    const { xml, fetchedAtMs } = await fetchLiveDsnXml();
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=10');
+    res.setHeader('X-DSN-Source', 'live-nasa-eyes');
+    res.setHeader('X-DSN-Fetched-At', String(fetchedAtMs));
+    res.send(xml);
+  } catch (error: any) {
+    res.status(502).json({
+      error: error?.message || 'Unable to reach live NASA DSN XML upstream',
+    });
+  }
+});
+
+// 6b. SSRF-Safe Allowlisted Space Image Proxy (adds clean same-origin CORS for Three.js WebGL textures)
+const imageBytesCache = new Map<string, { buf: Buffer; contentType: string; fetchedAtMs: number }>();
+
+app.get('/api/space/image-proxy', async (req, res) => {
+  const rawUrl = String(req.query.url || '').trim();
+  const parsed = isAllowedImageryUrl(rawUrl);
+  if (!parsed) {
+    return res.status(400).json({ error: 'Invalid or non-allowlisted space imagery URL' });
+  }
+
+  const key = parsed.toString();
+  const now = Date.now();
+  const cached = imageBytesCache.get(key);
+  if (cached && now - cached.fetchedAtMs < 180_000) {
+    res.setHeader('Content-Type', cached.contentType);
+    res.setHeader('Cache-Control', 'public, max-age=180');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    return res.send(cached.buf);
+  }
+
+  try {
+    const upstream = await fetch(key, {
+      signal: AbortSignal.timeout(7000),
+      headers: { 'User-Agent': 'AetherOS-Observatory/1.0' },
+    });
+    if (!upstream.ok) {
+      return res.status(upstream.status).json({ error: `Upstream image error ${upstream.status}` });
+    }
+    const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+    if (!contentType.startsWith('image/')) {
+      return res.status(415).json({ error: 'Upstream resource is not an image' });
+    }
+    const arrayBuf = await upstream.arrayBuffer();
+    if (arrayBuf.byteLength > 8 * 1024 * 1024) {
+      return res.status(413).json({ error: 'Upstream image exceeds 8 MB safety ceiling' });
+    }
+    const buf = Buffer.from(arrayBuf);
+    if (imageBytesCache.size > 48) {
+      const oldestKey = imageBytesCache.keys().next().value;
+      if (oldestKey) imageBytesCache.delete(oldestKey);
+    }
+    imageBytesCache.set(key, { buf, contentType, fetchedAtMs: now });
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=180');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.send(buf);
+  } catch (error: any) {
+    res.status(502).json({ error: error?.message || 'Failed to fetch upstream space image' });
+  }
+});
+
+// 6c. Live Telemetry Snapshot + SSE Stream (SWPC + ISS + DSN)
+export interface LiveSpaceTelemetryPayload {
+  serverTimeMs: number;
+  serverTimeIso: string;
+  sourceHealth: {
+    swpc: boolean;
+    iss: boolean;
+    dsn: boolean;
+  };
+  spaceWeather: {
+    kpIndex: number | null;
+    geomagneticScale: string;
+    xrayClass: string | null;
+    xrayFlux: number | null;
+    solarWindSpeedKmS: number | null;
+    solarWindDensityPcm3: number | null;
+    solarWindTempK: number | null;
+    imfBtNt: number | null;
+    imfBzNt: number | null;
+    updatedAt: string | null;
+  };
+  iss: {
+    latitude: number | null;
+    longitude: number | null;
+    altitudeKm: number | null;
+    velocityKmH: number | null;
+    visibility: string | null;
+    timestampMs: number | null;
+  };
+  dsn: {
+    activeCarriers: number | null;
+    jwstStation: string | null;
+    activeCraft: string[];
+  };
+}
+
+let telemetryCache: { data: LiveSpaceTelemetryPayload; fetchedAtMs: number } | null = null;
+
+async function collectLiveSpaceTelemetry(): Promise<LiveSpaceTelemetryPayload> {
+  const nowMs = Date.now();
+  if (telemetryCache && nowMs - telemetryCache.fetchedAtMs < 10_000) {
+    return {
+      ...telemetryCache.data,
+      serverTimeMs: nowMs,
+      serverTimeIso: new Date(nowMs).toISOString(),
+    };
+  }
+
+  const [kpRes, xrayRes, windPlasmaRes, windMagRes, issRes, dsnRes] = await Promise.allSettled([
+    fetch('https://services.swpc.noaa.gov/json/planetary_k_index_1m.json', {
+      signal: AbortSignal.timeout(4500),
+    }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Kp ${r.status}`)))),
+    fetch('https://services.swpc.noaa.gov/json/goes/primary/xrays-6-hour.json', {
+      signal: AbortSignal.timeout(4500),
+    }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Xray ${r.status}`)))),
+    fetch('https://services.swpc.noaa.gov/json/rtsw/rtsw_wind_1m.json', {
+      signal: AbortSignal.timeout(4500),
+    }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Plasma ${r.status}`)))),
+    fetch('https://services.swpc.noaa.gov/json/rtsw/rtsw_mag_1m.json', {
+      signal: AbortSignal.timeout(4500),
+    }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Mag ${r.status}`)))),
+    fetch('https://api.wheretheiss.at/v1/satellites/25544', {
+      signal: AbortSignal.timeout(4500),
+    }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`ISS ${r.status}`)))),
+    fetchLiveDsnXml(),
+  ]);
+
+  let kpIndex: number | null = null;
+  let updatedAt: string | null = null;
+  if (kpRes.status === 'fulfilled' && Array.isArray(kpRes.value) && kpRes.value.length > 0) {
+    const latest = kpRes.value[kpRes.value.length - 1];
+    const parsedKp = Number(latest?.estimated_kp ?? latest?.kp_index);
+    if (Number.isFinite(parsedKp)) {
+      kpIndex = Number(parsedKp.toFixed(2));
+      updatedAt = String(latest?.time_tag || '');
+    }
+  }
+
+  let xrayFlux: number | null = null;
+  let xrayClass: string | null = null;
+  if (xrayRes.status === 'fulfilled' && Array.isArray(xrayRes.value) && xrayRes.value.length > 0) {
+    const longBand = xrayRes.value.filter((x: any) => x?.energy === '0.1-0.8nm');
+    const sample = longBand.length > 0 ? longBand[longBand.length - 1] : xrayRes.value[xrayRes.value.length - 1];
+    const fluxVal = Number(sample?.flux);
+    if (Number.isFinite(fluxVal) && fluxVal > 0) {
+      xrayFlux = fluxVal;
+      xrayClass = classifyXrayFlux(fluxVal);
+      if (!updatedAt && sample?.time_tag) updatedAt = String(sample.time_tag);
+    }
+  }
+
+  let solarWindSpeedKmS: number | null = null;
+  let solarWindDensityPcm3: number | null = null;
+  let solarWindTempK: number | null = null;
+  if (windPlasmaRes.status === 'fulfilled' && Array.isArray(windPlasmaRes.value) && windPlasmaRes.value.length > 0) {
+    const preferred =
+      windPlasmaRes.value.find((row: any) => row?.active && Number(row?.proton_speed) > 0) ||
+      windPlasmaRes.value.find((row: any) => Number(row?.proton_speed) > 0);
+    if (preferred) {
+      const speed = Number(preferred.proton_speed);
+      const density = Number(preferred.proton_density);
+      const temp = Number(preferred.proton_temperature);
+      if (Number.isFinite(speed) && speed > 0) {
+        solarWindSpeedKmS = Math.round(speed);
+        solarWindDensityPcm3 = Number.isFinite(density) ? Number(density.toFixed(2)) : null;
+        solarWindTempK = Number.isFinite(temp) ? Math.round(temp) : null;
+        if (!updatedAt && preferred.time_tag) updatedAt = String(preferred.time_tag);
+      }
+    }
+  }
+
+  let imfBtNt: number | null = null;
+  let imfBzNt: number | null = null;
+  if (windMagRes.status === 'fulfilled' && Array.isArray(windMagRes.value) && windMagRes.value.length > 0) {
+    const preferred =
+      windMagRes.value.find((row: any) => row?.active && Number.isFinite(Number(row?.bt))) ||
+      windMagRes.value.find((row: any) => Number.isFinite(Number(row?.bt)));
+    if (preferred) {
+      const bt = Number(preferred.bt);
+      const bz = Number(preferred.bz_gsm ?? preferred.bz_gse);
+      if (Number.isFinite(bt)) {
+        imfBtNt = Number(bt.toFixed(1));
+        imfBzNt = Number.isFinite(bz) ? Number(bz.toFixed(1)) : null;
+      }
+    }
+  }
+
+  let issData: LiveSpaceTelemetryPayload['iss'] = {
+    latitude: null,
+    longitude: null,
+    altitudeKm: null,
+    velocityKmH: null,
+    visibility: null,
+    timestampMs: null,
+  };
+  if (issRes.status === 'fulfilled' && issRes.value && Number.isFinite(Number(issRes.value.latitude))) {
+    const v = issRes.value;
+    issData = {
+      latitude: Number(Number(v.latitude).toFixed(3)),
+      longitude: Number(Number(v.longitude).toFixed(3)),
+      altitudeKm: Number(Number(v.altitude).toFixed(1)),
+      velocityKmH: Math.round(Number(v.velocity)),
+      visibility: String(v.visibility || 'daylight'),
+      timestampMs: Number(v.timestamp) ? Number(v.timestamp) * 1000 : nowMs,
+    };
+  }
+
+  let dsnSummary: LiveSpaceTelemetryPayload['dsn'] = {
+    activeCarriers: null,
+    jwstStation: null,
+    activeCraft: [],
+  };
+  if (dsnRes.status === 'fulfilled') {
+    dsnSummary = summarizeDsnXml(dsnRes.value.xml);
+  }
+
+  const swpcLive = kpIndex !== null || xrayClass !== null || solarWindSpeedKmS !== null;
+  const payload: LiveSpaceTelemetryPayload = {
+    serverTimeMs: nowMs,
+    serverTimeIso: new Date(nowMs).toISOString(),
+    sourceHealth: {
+      swpc: swpcLive,
+      iss: issData.latitude !== null,
+      dsn: dsnRes.status === 'fulfilled',
+    },
+    spaceWeather: {
+      kpIndex,
+      geomagneticScale: classifyKpStorm(kpIndex),
+      xrayClass,
+      xrayFlux,
+      solarWindSpeedKmS,
+      solarWindDensityPcm3,
+      solarWindTempK,
+      imfBtNt,
+      imfBzNt,
+      updatedAt,
+    },
+    iss: issData,
+    dsn: dsnSummary,
+  };
+
+  telemetryCache = { data: payload, fetchedAtMs: nowMs };
+  return payload;
+}
+
+app.get('/api/space/live-snapshot', async (_req, res) => {
+  try {
+    const snapshot = await collectLiveSpaceTelemetry();
+    res.json(snapshot);
+  } catch (error: any) {
+    res.status(500).json({ error: error?.message || 'Failed to read live space telemetry' });
+  }
+});
+
+app.get('/api/space/live-stream', async (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  let closed = false;
+  const pushSnapshot = async () => {
+    if (closed) return;
+    try {
+      const snapshot = await collectLiveSpaceTelemetry();
+      res.write(`event: telemetry\ndata: ${JSON.stringify(snapshot)}\n\n`);
+    } catch {
+      res.write(`event: heartbeat\ndata: ${JSON.stringify({ serverTimeMs: Date.now() })}\n\n`);
+    }
+  };
+
+  await pushSnapshot();
+  const timer = setInterval(pushSnapshot, 15_000);
+
+  req.on('close', () => {
+    closed = true;
+    clearInterval(timer);
+  });
+});
+
+// 6d. Real-Time NASA / SDO / DSCOVR EPIC / NOAA Live Imagery Ingestion Aggregator
+interface IngestedSpaceImage {
+  id: string;
+  title: string;
+  instrument: string;
+  source: string;
+  category: 'solar' | 'earth' | 'target' | 'corona';
+  capturedAt: string;
+  description: string;
+  remoteUrl: string;
+  imageUrl: string;
+  externalUrl: string;
+  nasaId?: string;
+}
+
+const TARGET_SEARCH_QUERY_MAP: Record<string, string> = {
+  lhs475b: 'james webb exoplanet illustration spectrum',
+  lhs475b_target: 'james webb exoplanet spectrum',
+  k218b: 'k2-18b webb hycean exoplanet',
+  k218b_target: 'k2-18b webb exoplanet',
+  trappist1e: 'trappist-1 webb exoplanet system',
+  trappist1e_target: 'trappist-1 exoplanet',
+  gliese12b: 'exoplanet red dwarf webb',
+  gliese12b_target: 'exoplanet webb transit',
+  wasp39b: 'wasp-39b webb spectrum',
+  wasp39b_target: 'wasp-39b webb',
+  wasp96b: 'wasp-96b webb first spectrum',
+  carina: 'webb carina nebula cosmic cliffs',
+  pillars: 'webb pillars of creation',
+  smacs0723: 'webb smacs 0723 deep field',
+  m87: 'm87 black hole jet',
+  m87jet: 'm87 relativistic jet black hole',
+  jupiter: 'jupiter webb infrared aurora',
+  jupiter_aurora: 'jupiter webb infrared',
+  saturn: 'saturn webb cassini rings',
+  saturn_target: 'saturn webb rings',
+  orion_nebula: 'webb orion nebula trapezium',
+  orion_m42_target: 'webb orion nebula bar',
+  m42: 'orion nebula webb hubble',
+  halley: 'halley comet nucleus giotto',
+  halley_target: 'halley comet',
+  voyager1: 'voyager 1 spacecraft interstellar',
+  voyager1_target: 'voyager spacecraft interstellar',
+  voyager2: 'voyager 2 neptune spacecraft',
+  milkyway: 'milky way galactic center webb',
+  milkyway_core_target: 'sagittarius a galactic center webb',
+  sgr_a: 'sagittarius a black hole',
+  andromeda: 'andromeda galaxy m31',
+  mars: 'mars perseverance rover',
+  artemis2: 'artemis orion moon',
+  starship_hls: 'spacex starship artemis moon',
+  starship_mars: 'mars starship orbit',
+  methane_sat: 'earth atmosphere methane satellite',
+  jwst: 'james webb space telescope mirror',
+  sun: 'sdo solar flare corona',
+  earth: 'dscovr epic earth',
+  moon: 'lunar reconnaissance orbiter moon',
+  apophis: 'asteroid apophis near earth',
+};
+
+const imageryCache = new Map<string, { bundle: any; fetchedAtMs: number }>();
+
+app.get('/api/space/live-imagery', async (req, res) => {
+  try {
+    const rawTarget = String(req.query.target || 'jwst cosmic cliffs').trim();
+    const mappedQuery = TARGET_SEARCH_QUERY_MAP[rawTarget.toLowerCase()] || rawTarget;
+    const cacheKey = mappedQuery.toLowerCase();
+    const now = Date.now();
+    const cached = imageryCache.get(cacheKey);
+    if (cached && now - cached.fetchedAtMs < 120_000) {
+      return res.json(cached.bundle);
+    }
+
+    const bucketBucketStamp = new Date(now).toISOString().slice(0, 15); // changes ~10 mins for fresh SDO
+
+    // 1. Live Near-Real-Time Solar & Space Weather Feeds (SDO + SOHO LASCO C3 + Aurora Oval)
+    const liveSolarAndWeather: IngestedSpaceImage[] = [
+      {
+        id: 'sdo-aia-171',
+        title: 'Sun · SDO AIA 171 Å (Extreme UV Corona)',
+        instrument: 'NASA SDO / AIA 171 Å',
+        source: 'NASA Goddard Solar Dynamics Observatory',
+        category: 'solar',
+        capturedAt: new Date(now).toISOString(),
+        description: 'Near-real-time extreme ultraviolet view of solar magnetic coronal loops at ~600,000 K, updated continuously by SDO.',
+        remoteUrl: `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0171.jpg?t=${encodeURIComponent(bucketBucketStamp)}`,
+        imageUrl: toProxiedImageUrl('https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0171.jpg'),
+        externalUrl: 'https://sdo.gsfc.nasa.gov/data/',
+      },
+      {
+        id: 'sdo-aia-304',
+        title: 'Sun · SDO AIA 304 Å (Chromosphere & Prominences)',
+        instrument: 'NASA SDO / AIA 304 Å',
+        source: 'NASA Goddard Solar Dynamics Observatory',
+        category: 'solar',
+        capturedAt: new Date(now).toISOString(),
+        description: 'Live 304 Å helium emission imaging highlighting solar filaments, coronal mass ejection launch regions, and active prominences.',
+        remoteUrl: 'https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0304.jpg',
+        imageUrl: toProxiedImageUrl('https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_0304.jpg'),
+        externalUrl: 'https://sdo.gsfc.nasa.gov/data/',
+      },
+      {
+        id: 'sdo-hmi-ic',
+        title: 'Sun · SDO HMI Visible Photosphere (Sunspots)',
+        instrument: 'NASA SDO / HMI Continuum',
+        source: 'NASA Goddard Solar Dynamics Observatory',
+        category: 'solar',
+        capturedAt: new Date(now).toISOString(),
+        description: 'Continuum optical intensitygram showing active sunspot groups facing Earth right now.',
+        remoteUrl: 'https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_HMIIC.jpg',
+        imageUrl: toProxiedImageUrl('https://sdo.gsfc.nasa.gov/assets/img/latest/latest_1024_HMIIC.jpg'),
+        externalUrl: 'https://sdo.gsfc.nasa.gov/data/',
+      },
+      {
+        id: 'soho-lasco-c3',
+        title: 'SOHO LASCO C3 Wide-Field Coronagraph',
+        instrument: 'ESA / NASA SOHO LASCO C3',
+        source: 'NOAA SWPC / NASA L1',
+        category: 'corona',
+        capturedAt: new Date(now).toISOString(),
+        description: 'Live L1 coronagraph blocking direct sunlight to track outgoing coronal mass ejections and sungrazing comets across 30 solar radii.',
+        remoteUrl: 'https://services.swpc.noaa.gov/images/animations/lasco-c3/latest.jpg',
+        imageUrl: toProxiedImageUrl('https://services.swpc.noaa.gov/images/animations/lasco-c3/latest.jpg'),
+        externalUrl: 'https://www.swpc.noaa.gov/products/lasco-coronagraph',
+      },
+      {
+        id: 'noaa-aurora-north',
+        title: 'Live Auroral Oval Forecast (OVATION Prime)',
+        instrument: 'NOAA SWPC OVATION',
+        source: 'NOAA Space Weather Prediction Center',
+        category: 'earth',
+        capturedAt: new Date(now).toISOString(),
+        description: 'Real-time geomagnetic aurora precipitation intensity model driven by live DSCOVR solar wind plasma measurements at L1.',
+        remoteUrl: 'https://services.swpc.noaa.gov/images/aurora-forecast-northern-hemisphere.jpg',
+        imageUrl: toProxiedImageUrl('https://services.swpc.noaa.gov/images/aurora-forecast-northern-hemisphere.jpg'),
+        externalUrl: 'https://www.swpc.noaa.gov/products/aurora-30-minute-forecast',
+      },
+    ];
+
+    // 2. Parallel Fetch: NASA DSCOVR EPIC Earth Latest + NASA Images & Video Library
+    const [epicRes, nasaSearchRes] = await Promise.allSettled([
+      fetch('https://epic.gsfc.nasa.gov/api/natural', {
+        signal: AbortSignal.timeout(4500),
+      }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`EPIC ${r.status}`)))),
+      fetch(
+        `https://images-api.nasa.gov/search?q=${encodeURIComponent(mappedQuery)}&media_type=image&page_size=12`,
+        { signal: AbortSignal.timeout(5000) }
+      ).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`NASA Images ${r.status}`)))),
+    ]);
+
+    let epicFrame: IngestedSpaceImage | null = null;
+    if (epicRes.status === 'fulfilled' && Array.isArray(epicRes.value) && epicRes.value.length > 0) {
+      const latestEpic = epicRes.value[0];
+      const dateStr = String(latestEpic.date || '').slice(0, 10); // YYYY-MM-DD
+      const parts = dateStr.split('-');
+      if (parts.length === 3 && latestEpic.image) {
+        const epicRemote = `https://epic.gsfc.nasa.gov/archive/natural/${parts[0]}/${parts[1]}/${parts[2]}/jpg/${latestEpic.image}.jpg`;
+        const lat = latestEpic.centroid_coordinates?.lat;
+        const lon = latestEpic.centroid_coordinates?.lon;
+        epicFrame = {
+          id: `epic-${latestEpic.identifier || latestEpic.image}`,
+          title: 'Earth · DSCOVR EPIC Full Sunlit Disk (L1)',
+          instrument: 'NASA DSCOVR / EPIC Polychromatic',
+          source: 'NASA DSCOVR Lagrange L1 Observatory',
+          category: 'earth',
+          capturedAt: String(latestEpic.date || new Date(now).toISOString()),
+          description:
+            lat !== undefined && lon !== undefined
+              ? `Live Earth observation from 1.5 million km sunward at L1 · Centered over ${Number(lat).toFixed(1)}°, ${Number(lon).toFixed(1)}°.`
+              : String(latestEpic.caption || 'Latest sunlit Earth capture from DSCOVR EPIC at Sun–Earth L1.'),
+          remoteUrl: epicRemote,
+          imageUrl: toProxiedImageUrl(epicRemote),
+          externalUrl: 'https://epic.gsfc.nasa.gov/',
+        };
+      }
+    }
+
+    const targetImages: IngestedSpaceImage[] = [];
+    if (nasaSearchRes.status === 'fulfilled' && nasaSearchRes.value?.collection?.items) {
+      const items = nasaSearchRes.value.collection.items as any[];
+      for (const item of items) {
+        const meta = item?.data?.[0];
+        const previewHref = item?.links?.find((l: any) => l?.rel === 'preview' && typeof l?.href === 'string')?.href;
+        if (!meta || !previewHref) continue;
+        const secureRemote = previewHref.replace(/^http:\/\//i, 'https://');
+        if (!isAllowedImageryUrl(secureRemote)) continue;
+
+        targetImages.push({
+          id: `nasa-${meta.nasa_id || targetImages.length}`,
+          title: String(meta.title || 'NASA Observation'),
+          instrument: String(meta.center || 'NASA Archive'),
+          source: `NASA Image Library (${meta.center || 'HQ'})`,
+          category: 'target',
+          capturedAt: String(meta.date_created || ''),
+          description: String(meta.description || meta.title || '').replace(/<[^>]+>/g, '').slice(0, 320),
+          remoteUrl: secureRemote,
+          imageUrl: toProxiedImageUrl(secureRemote),
+          externalUrl: `https://images.nasa.gov/details/${encodeURIComponent(String(meta.nasa_id || ''))}`,
+          nasaId: String(meta.nasa_id || ''),
+        });
+        if (targetImages.length >= 8) break;
+      }
+    }
+
+    const bundle = {
+      generatedAt: new Date(now).toISOString(),
+      query: mappedQuery,
+      rawTarget,
+      sourceStatus: {
+        sdoLive: true,
+        epicLive: epicFrame !== null,
+        nasaLibraryLive: targetImages.length > 0,
+      },
+      earthLive: epicFrame,
+      liveFeeds: epicFrame ? [epicFrame, ...liveSolarAndWeather] : liveSolarAndWeather,
+      targetImages,
+    };
+
+    if (imageryCache.size > 40) {
+      const oldestKey = imageryCache.keys().next().value;
+      if (oldestKey) imageryCache.delete(oldestKey);
+    }
+    imageryCache.set(cacheKey, { bundle, fetchedAtMs: now });
+
+    res.json(bundle);
+  } catch (error: any) {
+    console.error('Live imagery aggregation error:', error);
+    res.status(500).json({ error: error?.message || 'Failed to ingest real-time space imagery' });
   }
 });
 

@@ -24,8 +24,16 @@ import {
   ArrowDown,
   RotateCcw,
   Crosshair,
+  Minimize2,
+  Maximize2,
+  Eye,
+  EyeOff,
+  Image as ImageIcon,
+  Layers,
+  RefreshCw,
 } from 'lucide-react';
 import { getFullTravelMetrics } from '../utils/distanceCalculator';
+import { useLiveImagery, IngestedSpaceImage } from '../utils/liveImagery';
 import {
   CameraPositionReadout,
   CameraVantage,
@@ -544,12 +552,14 @@ const TARGET_SPECTRAL_PROFILES: Record<string, TargetSpectralProfile> = {
 
 interface JWSTLiveViewfinderProps {
   initialTargetId?: string;
+  initialImageUrl?: string | null;
   onClose: () => void;
   onLaunch4DFeed?: (target: ScienceObservationTarget, wavelengthUm: number) => void;
 }
 
 export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
   initialTargetId,
+  initialImageUrl = null,
   onClose,
   onLaunch4DFeed,
 }) => {
@@ -566,6 +576,8 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
   const [showMicroshutters, setShowMicroshutters] = useState<boolean>(false);
   const [showGuider, setShowGuider] = useState<boolean>(true);
   const [showSpikes, setShowSpikes] = useState<boolean>(true);
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
+  const [showViewportHud, setShowViewportHud] = useState<boolean>(true);
   const [opticalViewMode, setOpticalViewMode] = useState<'ORBITAL' | 'HIGH_MAG'>('HIGH_MAG');
   const [transitionSeq, setTransitionSeq] = useState<number>(0);
   const [cameraVantage, setCameraVantage] = useState<CameraVantage>('DEFAULT');
@@ -587,6 +599,31 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
   });
   const [spectralPhase, setSpectralPhase] = useState<number>(0);
   const [expSec, setExpSec] = useState<number>(activeTarget.expCurrentSec);
+
+  // Real-time NASA / SDO / EPIC Optical Plate Ingestion
+  const { bundle: imageryBundle, loading: imageryLoading, refresh: refreshImagery } = useLiveImagery(
+    activeTarget.catalogId || activeTarget.id
+  );
+  const [plateMode, setPlateMode] = useState<'4d' | 'fused' | 'real'>(
+    initialImageUrl ? 'fused' : '4d'
+  );
+  const [selectedRealPlateUrl, setSelectedRealPlateUrl] = useState<string | null>(initialImageUrl);
+  const [plateBlend, setPlateBlend] = useState<number>(initialImageUrl ? 0.65 : 0.45);
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
+
+  const availablePlates: IngestedSpaceImage[] = [
+    ...(imageryBundle?.targetImages || []),
+    ...(imageryBundle?.liveFeeds || []),
+  ];
+
+  const activePlateUrl =
+    selectedRealPlateUrl ||
+    imageryBundle?.targetImages?.[0]?.imageUrl ||
+    imageryBundle?.liveFeeds?.[0]?.imageUrl ||
+    null;
+
+  const effectiveRealBlend =
+    plateMode === '4d' ? 0 : plateMode === 'real' ? 0.96 : plateBlend;
 
   const triggerNudge = (dx: number, dy: number, dz: number) => {
     setPanNudge((prev) => ({
@@ -615,7 +652,10 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
     setOpticalViewMode('HIGH_MAG');
     setCameraVantage('DEFAULT');
     setTransitionSeq((n) => n + 1);
-  }, [activeTarget]);
+    if (!initialImageUrl) {
+      setSelectedRealPlateUrl(null);
+    }
+  }, [activeTarget, initialImageUrl]);
 
   // Keyboard WASD / Arrow real-time camera position navigation inside viewfinder
   useEffect(() => {
@@ -655,31 +695,179 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
       ? 'Near-Infrared (NIRCam / NIRSpec)'
       : 'Mid-Infrared Dust-Penetrating (MIRI)';
 
+  const spectralProfile =
+    TARGET_SPECTRAL_PROFILES[activeTarget.id] || TARGET_SPECTRAL_PROFILES.k218b_target;
+
+  const renderSpectralCard = (floatingDesktop: boolean) => {
+    const svgW = 260;
+    const svgH = 62;
+    const minUm = 0.6;
+    const maxUm = 28.0;
+    const toX = (um: number) => ((um - minUm) / (maxUm - minUm)) * svgW;
+
+    const evalSpectrum = (um: number) => {
+      let val = spectralProfile.baseline;
+      for (const f of spectralProfile.features) {
+        const width = Math.max(0.45, f.lambdaUm * 0.14);
+        const g = Math.exp(-Math.pow((um - f.lambdaUm) / width, 2));
+        const mod = 1 + 0.08 * Math.sin(spectralPhase + um * 0.9);
+        val -= f.depth * g * mod;
+      }
+      val += spectralProfile.baseline * 0.015 * Math.sin(spectralPhase * 1.4 + um * 2.3);
+      return val;
+    };
+
+    const samples: Array<{ x: number; y: number; val: number }> = [];
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    for (let i = 0; i <= 52; i++) {
+      const um = minUm + (i / 52) * (maxUm - minUm);
+      const val = evalSpectrum(um);
+      if (val < minVal) minVal = val;
+      if (val > maxVal) maxVal = val;
+      samples.push({ x: toX(um), y: 0, val });
+    }
+    const span = Math.max(maxVal - minVal, 1e-3);
+    const pointsStr = samples
+      .map((pt) => {
+        const ny = svgH - 8 - ((pt.val - minVal) / span) * (svgH - 18);
+        return `${pt.x.toFixed(1)},${ny.toFixed(1)}`;
+      })
+      .join(' ');
+
+    const cursorX = toX(wavelengthUm);
+    const activeFlux = evalSpectrum(wavelengthUm);
+    const nearestBand = spectralProfile.features.reduce((best, curr) =>
+      Math.abs(curr.lambdaUm - wavelengthUm) < Math.abs(best.lambdaUm - wavelengthUm)
+        ? curr
+        : best
+    );
+
+    return (
+      <div
+        className={
+          floatingDesktop
+            ? 'hidden md:block pointer-events-auto absolute bottom-3 right-3 w-[276px] bg-bg/92 border border-signal/40 rounded p-2 shadow-xl'
+            : 'md:hidden mx-3 my-2 bg-bg/95 border border-signal/40 rounded-lg p-2.5 shadow-md'
+        }
+      >
+        <div className="flex items-center justify-between text-[9px] mb-1">
+          <span className="font-bold text-signal uppercase tracking-wider flex items-center gap-1">
+            <Activity className="w-3 h-3" />
+            4D Spectral Projection
+          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-flare font-bold tabular-nums">
+              {activeFlux.toFixed(spectralProfile.baseline < 30 ? 2 : 0)} {spectralProfile.unit}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowSpectralOverlay(false)}
+              className="p-0.5 rounded hover:bg-raised text-muted hover:text-fg"
+              title="Minimize 4D Spectral Projection"
+              aria-label="Minimize 4D Spectral Projection"
+            >
+              <Minimize2 className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+        <div className="text-[9px] text-muted truncate mb-1">{spectralProfile.modeLabel}</div>
+
+        <svg width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} className="w-full overflow-visible">
+          {spectralProfile.features.map((f) => {
+            const fx = toX(f.lambdaUm);
+            return (
+              <g key={f.label}>
+                <line
+                  x1={fx}
+                  y1={6}
+                  x2={fx}
+                  y2={svgH - 4}
+                  stroke={f.color}
+                  strokeWidth="0.9"
+                  strokeDasharray="2 2"
+                  opacity="0.7"
+                />
+                <text x={Math.min(svgW - 34, Math.max(2, fx - 12))} y={9} fill={f.color} fontSize="7.5">
+                  {f.label}
+                </text>
+              </g>
+            );
+          })}
+          <polyline fill="none" stroke="#2fdbc4" strokeWidth="1.6" points={pointsStr} />
+          <line x1={cursorX} y1={0} x2={cursorX} y2={svgH} stroke="#e3a23b" strokeWidth="1.4" />
+          <circle cx={cursorX} cy={svgH / 2} r="2.6" fill="#e3a23b" />
+        </svg>
+
+        <div className="flex items-center justify-between text-[8.5px] text-muted mt-0.5 border-t border-line/60 pt-1">
+          <span>0.6 µm</span>
+          <span className="text-fg font-semibold truncate px-1">
+            Nearest: {nearestBand.label} ({nearestBand.lambdaUm}µm)
+          </span>
+          <span>28 µm</span>
+        </div>
+      </div>
+    );
+  };
+
+  if (isMinimized) {
+    return (
+      <div className="pointer-events-auto fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-xl border border-flare/50 bg-surface/96 px-3 py-2 shadow-2xl font-mono text-xs text-fg max-w-[calc(100vw-24px)]">
+        <Camera className="w-4 h-4 text-flare shrink-0" />
+        <div className="min-w-0">
+          <div className="font-bold text-flare truncate max-w-[155px] sm:max-w-[220px]">
+            {activeTarget.name}
+          </div>
+          <div className="text-[10px] text-muted tabular-nums">
+            λ={wavelengthUm.toFixed(2)}µm · {perfStats.fps} FPS
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsMinimized(false)}
+          className="min-h-10 sm:min-h-8 px-2.5 rounded-lg bg-flare/20 hover:bg-flare/30 text-flare font-bold flex items-center gap-1 shrink-0"
+          title="Restore JWST 4D Optical Viewfinder"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+          <span>Expand</span>
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 flex items-center justify-center rounded-lg hover:bg-raised text-muted hover:text-fg shrink-0"
+          aria-label="Close viewfinder"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85">
-      <div className="relative flex flex-col w-full max-w-5xl max-h-[94vh] border border-line bg-surface rounded-lg shadow-2xl overflow-hidden font-mono">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-4 bg-black/85">
+      <div className="relative flex flex-col w-full max-w-5xl max-h-[95dvh] border border-line bg-surface rounded-lg shadow-2xl overflow-y-auto font-mono">
         {/* 1. HEADER */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-line bg-bg">
-          <div className="flex items-center gap-2.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-signal" />
-            <div>
-              <h2 className="text-xs font-bold text-flare tracking-widest uppercase flex flex-wrap items-center gap-2">
-                <span>JWST 4D OPTICAL VIEWFINDER</span>
-                <span className="text-[10px] text-signal font-semibold bg-signal/15 border border-signal/30 px-2 py-0.5 rounded">
-                  3D SPACE + Δt + λ({wavelengthUm.toFixed(2)}µm)
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-line bg-bg sticky top-0 z-20">
+          <div className="flex items-center gap-2 min-w-0">
+            <Camera className="w-4 h-4 text-flare shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-xs font-bold text-flare tracking-wider uppercase flex flex-wrap items-center gap-1.5">
+                <span className="truncate">JWST 4D OPTICAL VIEWFINDER</span>
+                <span className="text-[10px] text-signal font-semibold tabular-nums">
+                  λ({wavelengthUm.toFixed(2)}µm)
                 </span>
               </h2>
-              <p className="text-[10px] text-muted">
+              <p className="text-[10px] text-muted hidden sm:block">
                 Drag to orbit · Right-drag or WASD/Arrows to move camera · Double-click any feature to target
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={cycleLodMode}
-              className={`min-h-8 px-2.5 text-[10px] rounded border font-bold transition-colors flex items-center gap-1.5 ${
+              className={`min-h-10 sm:min-h-8 px-2 text-[10px] rounded border font-bold transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 tabular-nums ${
                 perfStats.fps >= 55
                   ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                   : perfStats.fps >= 40
@@ -688,9 +876,9 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
               }`}
               title={`60 FPS Target Monitor · ${perfStats.frameTimeMs.toFixed(1)}ms avg · p95 ${perfStats.p95FrameTimeMs.toFixed(1)}ms · Click to cycle AUTO / ULTRA / HIGH / BALANCED / ECO`}
             >
-              <Gauge className="w-3.5 h-3.5" />
+              <Gauge className="w-3.5 h-3.5 shrink-0" />
               <span>{perfStats.fps} FPS</span>
-              <span className="text-muted font-normal">
+              <span className="text-muted font-normal hidden sm:inline">
                 ({lodMode === 'AUTO' ? `AUTO${perfStats.autoDownsampled ? ' ↓' : ''} ${perfStats.lodLevel}` : perfStats.lodLevel})
               </span>
             </button>
@@ -702,17 +890,27 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
                   onLaunch4DFeed(activeTarget, wavelengthUm);
                   onClose();
                 }}
-                className="min-h-8 px-3 text-xs bg-signal text-signal-ink font-bold rounded hover:bg-signal/90 transition-colors flex items-center gap-1.5 shadow-lg"
+                className="min-h-10 sm:min-h-8 px-2.5 sm:px-3 text-xs bg-signal text-signal-ink font-bold rounded hover:bg-signal/90 transition-colors flex items-center gap-1.5 shadow-lg whitespace-nowrap shrink-0"
                 title="Slew 3D Universe Camera to Target & Stream Live 4D Imagery Feed"
               >
-                <Compass className="w-3.5 h-3.5" />
-                Live 4D Target Feed
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Live 4D Target Feed</span>
+                <span className="sm:hidden">4D Feed</span>
               </button>
             )}
             <button
               type="button"
+              onClick={() => setIsMinimized(true)}
+              className="min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 flex items-center justify-center text-muted hover:text-fg hover:bg-raised transition-colors rounded border border-line/60 shrink-0"
+              title="Minimize Viewfinder"
+              aria-label="Minimize viewfinder"
+            >
+              <Minimize2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={onClose}
-              className="min-h-8 px-2 text-muted hover:text-fg hover:bg-raised transition-colors rounded"
+              className="min-h-10 min-w-10 sm:min-h-8 sm:min-w-8 flex items-center justify-center text-muted hover:text-fg hover:bg-raised transition-colors rounded border border-line/60 shrink-0"
               aria-label="Close viewfinder"
             >
               <X className="w-4 h-4" />
@@ -720,9 +918,9 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
           </div>
         </div>
 
-        {/* 2. TARGET & INSTRUMENT FILTER BAR */}
-        <div className="px-4 py-2 bg-bg/80 border-b border-line flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 flex-1 min-w-[260px]">
+        {/* 2. TARGET & INSTRUMENT FILTER BAR (Mobile-safe: zero truncation overflow) */}
+        <div className="px-3 sm:px-4 py-2 bg-bg/80 border-b border-line flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <Target className="w-4 h-4 text-flare shrink-0" />
             <span className="text-muted text-[11px] shrink-0">TARGET:</span>
             <select
@@ -731,7 +929,7 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
                 const found = OBSERVATION_SCHEDULE.find((t) => t.id === e.target.value);
                 if (found) setActiveTarget(found);
               }}
-              className="bg-raised border border-line text-fg px-2.5 py-1 text-xs rounded focus:outline-none focus:border-flare font-bold flex-1"
+              className="w-full min-w-0 bg-raised border border-line text-fg px-2.5 py-1.5 text-xs rounded focus:outline-none focus:border-flare font-bold"
             >
               {OBSERVATION_SCHEDULE.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -741,8 +939,8 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 text-[11px]">
-            <span className="text-muted mr-1">FILTER:</span>
+          <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap text-[11px] pb-0.5 sm:pb-0">
+            <span className="text-muted shrink-0">FILTER:</span>
             {activeTarget.filters.map((f) => (
               <button
                 key={f}
@@ -751,10 +949,10 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
                   setActiveFilter(f);
                   setWavelengthUm(parseWavelengthFromFilter(f, activeTarget.defaultWavelengthUm));
                 }}
-                className={`px-2 py-0.5 rounded text-[10px] transition-colors ${
+                className={`min-h-8 sm:min-h-7 px-2.5 py-0.5 rounded text-[10px] transition-colors whitespace-nowrap shrink-0 ${
                   activeFilter === f
                     ? 'bg-flare text-flare-ink font-bold'
-                    : 'bg-surface hover:bg-raised text-muted'
+                    : 'bg-surface hover:bg-raised text-muted border border-line/50'
                 }`}
               >
                 {f}
@@ -763,8 +961,8 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
           </div>
         </div>
 
-        {/* 3. MAIN 4D WEBGL DETECTOR VIEWPORT */}
-        <div className="relative h-[44vh] min-h-[290px] max-h-[52vh] bg-[#020409] overflow-hidden">
+        {/* 3. MAIN 4D WEBGL DETECTOR VIEWPORT (Clean non-overlapping corner HUD + mobile toggleable) */}
+        <div className="relative h-[32vh] sm:h-[42vh] min-h-[220px] max-h-[48vh] shrink-0 bg-[#020409] overflow-hidden">
           <JWST4DViewport
             targetId={activeTarget.id}
             wavelengthUm={wavelengthUm}
@@ -781,224 +979,241 @@ export const JWSTLiveViewfinder: React.FC<JWSTLiveViewfinderProps> = ({
             cameraVantage={cameraVantage}
             vantageSeq={vantageSeq}
             panNudge={panNudge}
+            realImageUrl={activePlateUrl}
+            realImageBlend={effectiveRealBlend}
             onPerformanceUpdate={setPerfStats}
             onCameraMove={setCamPos}
           />
 
-          {/* HUD TOP-LEFT (Solid/High-Contrast — NO backdrop-blur over WebGL) */}
-          <div className="pointer-events-none absolute top-3 left-3 bg-bg/92 border border-line p-2 rounded text-[11px] space-y-0.5 shadow-lg">
-            <div className="text-flare font-bold flex items-center gap-1.5">
-              <Camera className="w-3.5 h-3.5" />
-              <span>{activeTarget.instrument.toUpperCase()} 4D BORESIGHT</span>
-            </div>
-            <div className="text-muted text-[10px]">
-              RA: {activeTarget.ra} · DEC: {activeTarget.dec}
-            </div>
-            <div className="text-fg text-[10px]">
-              DIST: {activeTarget.distance} · CAM [{camPos.x.toFixed(1)}, {camPos.y.toFixed(1)}, {camPos.z.toFixed(1)}] (r={camPos.dist.toFixed(1)})
-            </div>
-          </div>
-
-          {/* HUD TOP-RIGHT */}
-          <div className="pointer-events-none absolute top-3 right-3 bg-bg/92 border border-line p-2 rounded text-[11px] text-right space-y-1 shadow-lg">
-            <div className="text-signal font-bold">FILTER: {activeFilter}</div>
-            <div className="text-muted text-[10px]">
-              EXP: {expSec}s / {activeTarget.expTotalSec}s
-            </div>
-            <div className="w-32 bg-line h-1.5 rounded-full overflow-hidden ml-auto">
-              <div className="bg-signal h-full transition-all duration-300" style={{ width: `${expPct}%` }} />
-            </div>
-          </div>
-
-          {/* REAL-TIME 4D CELESTIAL SPECTRAL PROJECTION OVERLAY */}
-          {showSpectralOverlay && (() => {
-            const profile =
-              TARGET_SPECTRAL_PROFILES[activeTarget.id] || TARGET_SPECTRAL_PROFILES.k218b_target;
-            const svgW = 260;
-            const svgH = 62;
-            const minUm = 0.6;
-            const maxUm = 28.0;
-            const toX = (um: number) => ((um - minUm) / (maxUm - minUm)) * svgW;
-
-            const evalSpectrum = (um: number) => {
-              let val = profile.baseline;
-              for (const f of profile.features) {
-                const width = Math.max(0.45, f.lambdaUm * 0.14);
-                const g = Math.exp(-Math.pow((um - f.lambdaUm) / width, 2));
-                // 4D temporal scintillation modulation
-                const mod = 1 + 0.08 * Math.sin(spectralPhase + um * 0.9);
-                val -= f.depth * g * mod;
-              }
-              val += profile.baseline * 0.015 * Math.sin(spectralPhase * 1.4 + um * 2.3);
-              return val;
-            };
-
-            const samples: Array<{ x: number; y: number; val: number }> = [];
-            let minVal = Infinity;
-            let maxVal = -Infinity;
-            for (let i = 0; i <= 52; i++) {
-              const um = minUm + (i / 52) * (maxUm - minUm);
-              const val = evalSpectrum(um);
-              if (val < minVal) minVal = val;
-              if (val > maxVal) maxVal = val;
-              samples.push({ x: toX(um), y: 0, val });
-            }
-            const span = Math.max(maxVal - minVal, 1e-3);
-            const pointsStr = samples
-              .map((pt) => {
-                const ny = svgH - 8 - ((pt.val - minVal) / span) * (svgH - 18);
-                return `${pt.x.toFixed(1)},${ny.toFixed(1)}`;
-              })
-              .join(' ');
-
-            const cursorX = toX(wavelengthUm);
-            const activeFlux = evalSpectrum(wavelengthUm);
-            const nearestBand = profile.features.reduce((best, curr) =>
-              Math.abs(curr.lambdaUm - wavelengthUm) < Math.abs(best.lambdaUm - wavelengthUm)
-                ? curr
-                : best
-            );
-
-            return (
-              <div className="pointer-events-none absolute bottom-3 right-3 w-[276px] bg-bg/92 border border-signal/40 rounded p-2 shadow-xl">
-                <div className="flex items-center justify-between text-[9px] mb-1">
-                  <span className="font-bold text-signal uppercase tracking-wider flex items-center gap-1">
-                    <Activity className="w-3 h-3" />
-                    4D Spectral Projection
-                  </span>
-                  <span className="text-flare font-bold">
-                    {activeFlux.toFixed(profile.baseline < 30 ? 2 : 0)} {profile.unit}
-                  </span>
+          {/* Compact Corner HUD Stamps (Never collide on narrow phones) */}
+          {showViewportHud && (
+            <>
+              <div className="pointer-events-none absolute top-2 left-2 max-w-[46%] bg-bg/92 border border-line px-2 py-1 rounded text-[9.5px] space-y-0.5 shadow-lg">
+                <div className="text-flare font-bold flex items-center gap-1 truncate">
+                  <Camera className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{activeTarget.instrument.toUpperCase()} BORESIGHT</span>
                 </div>
-                <div className="text-[9px] text-muted truncate mb-1">{profile.modeLabel}</div>
-
-                <svg width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} className="w-full overflow-visible">
-                  {/* Molecular / Emission Feature Markers */}
-                  {profile.features.map((f) => {
-                    const fx = toX(f.lambdaUm);
-                    return (
-                      <g key={f.label}>
-                        <line
-                          x1={fx}
-                          y1={6}
-                          x2={fx}
-                          y2={svgH - 4}
-                          stroke={f.color}
-                          strokeWidth="0.9"
-                          strokeDasharray="2 2"
-                          opacity="0.7"
-                        />
-                        <text x={Math.min(svgW - 34, Math.max(2, fx - 12))} y={9} fill={f.color} fontSize="7.5">
-                          {f.label}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  {/* Projected Spectrum Curve */}
-                  <polyline fill="none" stroke="#2fdbc4" strokeWidth="1.6" points={pointsStr} />
-
-                  {/* Active Wavelength Cursor */}
-                  <line
-                    x1={cursorX}
-                    y1={0}
-                    x2={cursorX}
-                    y2={svgH}
-                    stroke="#e3a23b"
-                    strokeWidth="1.4"
-                  />
-                  <circle cx={cursorX} cy={svgH / 2} r="2.6" fill="#e3a23b" />
-                </svg>
-
-                <div className="flex items-center justify-between text-[8.5px] text-muted mt-0.5 border-t border-line/60 pt-1">
-                  <span>0.6 µm</span>
-                  <span className="text-fg font-semibold">
-                    Nearest: {nearestBand.label} ({nearestBand.lambdaUm}µm)
-                  </span>
-                  <span>28 µm</span>
+                <div className="text-muted text-[9px] truncate tabular-nums">
+                  {activeTarget.ra} · {activeTarget.dec}
+                </div>
+                <div className="text-fg text-[9px] hidden sm:block truncate tabular-nums">
+                  DIST: {activeTarget.distance} · CAM [{camPos.x.toFixed(1)}, {camPos.y.toFixed(1)}, {camPos.z.toFixed(1)}]
                 </div>
               </div>
-            );
-          })()}
 
-          {/* HUD BOTTOM-LEFT OVERLAY & 3D-TO-TARGET TRANSITION TOGGLES */}
-          <div className="absolute bottom-3 left-3 flex flex-wrap gap-1.5 text-[10px] max-w-[calc(100%-300px)]">
-            <button
-              type="button"
-              onClick={() => {
-                setOpticalViewMode((m) => (m === 'HIGH_MAG' ? 'ORBITAL' : 'HIGH_MAG'));
-                setTransitionSeq((n) => n + 1);
-              }}
-              className={`px-2 py-1 rounded border transition-colors flex items-center gap-1 ${
-                opticalViewMode === 'HIGH_MAG'
-                  ? 'border-flare bg-bg/95 text-flare font-bold'
-                  : 'border-signal bg-bg/95 text-signal font-bold'
-              }`}
-              title="Smooth 3D-to-Target camera transition between wide orbital perspective and high-magnification optical lock"
-            >
-              <ZoomIn className="w-3 h-3" />
-              {opticalViewMode === 'HIGH_MAG' ? '3D-to-Target: High-Mag' : '3D-to-Target: Orbital'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSpectralOverlay((p) => !p)}
-              className={`px-2 py-1 rounded border transition-colors flex items-center gap-1 ${
-                showSpectralOverlay
-                  ? 'border-signal bg-bg/95 text-signal font-bold'
-                  : 'border-line bg-bg/90 text-muted'
-              }`}
-            >
-              <Activity className="w-3 h-3" />
-              4D Spectrum
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSpacetimeGrid((p) => !p)}
-              className={`px-2 py-1 rounded border transition-colors flex items-center gap-1 ${
-                showSpacetimeGrid
-                  ? 'border-signal bg-bg/95 text-signal font-bold'
-                  : 'border-line bg-bg/90 text-muted'
-              }`}
-            >
-              <Grid3X3 className="w-3 h-3" />
-              4D Spacetime Grid
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSpikes((p) => !p)}
-              className={`px-2 py-1 rounded border transition-colors flex items-center gap-1 ${
-                showSpikes
-                  ? 'border-flare bg-bg/95 text-flare font-bold'
-                  : 'border-line bg-bg/90 text-muted'
-              }`}
-            >
-              <Sparkles className="w-3 h-3" />
-              6-Spike Optics
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowGuider((p) => !p)}
-              className={`px-2 py-1 rounded border transition-colors ${
-                showGuider
-                  ? 'border-signal bg-bg/95 text-signal font-bold'
-                  : 'border-line bg-bg/90 text-muted'
-              }`}
-            >
-              FGS Guider
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowMicroshutters((p) => !p)}
-              className={`px-2 py-1 rounded border transition-colors ${
-                showMicroshutters
-                  ? 'border-signal bg-bg/95 text-signal font-bold'
-                  : 'border-line bg-bg/90 text-muted'
-              }`}
-            >
-              Microshutters
-            </button>
-          </div>
+              <div className="pointer-events-none absolute top-2 right-2 max-w-[46%] bg-bg/92 border border-line px-2 py-1 rounded text-[9.5px] text-right space-y-0.5 shadow-lg">
+                <div className="text-signal font-bold truncate">{activeFilter}</div>
+                <div className="text-muted text-[9px] tabular-nums">
+                  EXP {expSec}s/{activeTarget.expTotalSec}s
+                </div>
+                <div className="w-20 sm:w-28 bg-line h-1 rounded-full overflow-hidden ml-auto">
+                  <div className="bg-signal h-full transition-all duration-300" style={{ width: `${expPct}%` }} />
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Clean single bottom-left button to show/hide viewport HUD overlays */}
+          <button
+            type="button"
+            onClick={() => setShowViewportHud((v) => !v)}
+            className="absolute bottom-2 left-2 px-2 py-1 rounded border border-line bg-bg/92 text-[10px] text-muted hover:text-fg flex items-center gap-1 shadow"
+            title={showViewportHud ? 'Hide viewport HUD overlays' : 'Show viewport HUD overlays'}
+          >
+            {showViewportHud ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+            <span>{showViewportHud ? 'Hide HUD' : 'HUD'}</span>
+          </button>
+
+          {/* Desktop/Tablet Floating Spectral Projection (Hidden on mobile so nebula stays clear) */}
+          {showViewportHud && showSpectralOverlay && renderSpectralCard(true)}
         </div>
+
+        {/* 3.1 REAL NASA / SDO / EPIC IMAGERY INGESTION STRIP */}
+        <div className="px-3 sm:px-4 py-2 bg-bg/95 border-t border-line space-y-2 text-[10px] shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap">
+              <span className="text-signal font-bold uppercase tracking-wider flex items-center gap-1 shrink-0">
+                <Layers className="w-3 h-3" />
+                Optical Plate:
+              </span>
+              {(
+                [
+                  { id: '4d', label: '4D WebGL' },
+                  { id: 'fused', label: 'Fused Plate + 4D' },
+                  { id: 'real', label: 'Real NASA Plate' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setPlateMode(m.id)}
+                  className={`min-h-8 sm:min-h-6 px-2 rounded border transition-colors whitespace-nowrap shrink-0 ${
+                    plateMode === m.id
+                      ? 'border-signal bg-signal/20 text-signal font-bold'
+                      : 'border-line bg-surface text-muted hover:text-fg'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {plateMode === 'fused' && (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-muted">Blend:</span>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={0.95}
+                    step={0.05}
+                    value={plateBlend}
+                    onChange={(e) => setPlateBlend(parseFloat(e.target.value))}
+                    className="w-20 accent-signal cursor-pointer"
+                    aria-label="Real NASA optical plate fusion blend"
+                  />
+                  <span className="text-signal font-bold tabular-nums w-8">
+                    {Math.round(plateBlend * 100)}%
+                  </span>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={refreshImagery}
+                disabled={imageryLoading}
+                className="min-h-8 sm:min-h-6 px-2 rounded border border-line bg-surface hover:bg-raised text-muted hover:text-fg flex items-center gap-1 whitespace-nowrap"
+                title="Refresh NASA / SDO real imagery plates"
+              >
+                <RefreshCw className={`w-3 h-3 text-flare ${imageryLoading ? 'animate-spin' : ''}`} />
+                <span>{imageryLoading ? 'Syncing' : 'Ingest Live'}</span>
+              </button>
+            </div>
+          </div>
+
+          {availablePlates.length > 0 && (
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+              {availablePlates.slice(0, 10).map((plate) => {
+                const isActivePlate = activePlateUrl === plate.imageUrl && plateMode !== '4d';
+                const failed = failedThumbIds[plate.id];
+                return (
+                  <button
+                    key={plate.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedRealPlateUrl(plate.imageUrl);
+                      if (plateMode === '4d') setPlateMode('fused');
+                    }}
+                    className={`flex items-center gap-2 p-1 pr-2 rounded border transition-colors shrink-0 max-w-[200px] ${
+                      isActivePlate
+                        ? 'border-flare bg-flare/15 text-fg'
+                        : 'border-line bg-surface/80 text-muted hover:text-fg'
+                    }`}
+                    title={plate.title}
+                  >
+                    <div className="w-9 h-7 rounded overflow-hidden bg-black shrink-0 border border-line/60 flex items-center justify-center">
+                      {!failed ? (
+                        <img
+                          src={plate.imageUrl}
+                          alt={plate.title}
+                          referrerPolicy="no-referrer"
+                          onError={() => setFailedThumbIds((p) => ({ ...p, [plate.id]: true }))}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <ImageIcon className="w-3.5 h-3.5 text-muted" />
+                      )}
+                    </div>
+                    <div className="min-w-0 text-left">
+                      <div className="text-[9px] text-signal truncate">{plate.instrument}</div>
+                      <div className="text-[10px] font-semibold truncate">{plate.title}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* 3.2 DEDICATED HORIZONTAL OVERLAY & 3D-TO-TARGET TOOLBAR (Never blocks WebGL canvas on mobile!) */}
+        <div className="px-3 py-2 bg-bg/95 border-t border-line flex items-center gap-1.5 overflow-x-auto text-[10px] shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setOpticalViewMode((m) => (m === 'HIGH_MAG' ? 'ORBITAL' : 'HIGH_MAG'));
+              setTransitionSeq((n) => n + 1);
+            }}
+            className={`min-h-9 sm:min-h-7 px-2.5 rounded border transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              opticalViewMode === 'HIGH_MAG'
+                ? 'border-flare bg-flare/15 text-flare font-bold'
+                : 'border-signal bg-signal/15 text-signal font-bold'
+            }`}
+            title="Smooth 3D-to-Target camera transition between wide orbital perspective and high-magnification optical lock"
+          >
+            <ZoomIn className="w-3 h-3" />
+            {opticalViewMode === 'HIGH_MAG' ? '3D-to-Target: High-Mag' : '3D-to-Target: Orbital'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSpectralOverlay((p) => !p)}
+            className={`min-h-9 sm:min-h-7 px-2.5 rounded border transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              showSpectralOverlay
+                ? 'border-signal bg-signal/15 text-signal font-bold'
+                : 'border-line bg-surface text-muted'
+            }`}
+          >
+            <Activity className="w-3 h-3" />
+            4D Spectrum
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSpacetimeGrid((p) => !p)}
+            className={`min-h-9 sm:min-h-7 px-2.5 rounded border transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              showSpacetimeGrid
+                ? 'border-signal bg-signal/15 text-signal font-bold'
+                : 'border-line bg-surface text-muted'
+            }`}
+          >
+            <Grid3X3 className="w-3 h-3" />
+            4D Grid
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSpikes((p) => !p)}
+            className={`min-h-9 sm:min-h-7 px-2.5 rounded border transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              showSpikes
+                ? 'border-flare bg-flare/15 text-flare font-bold'
+                : 'border-line bg-surface text-muted'
+            }`}
+          >
+            <Sparkles className="w-3 h-3" />
+            6-Spike Optics
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowGuider((p) => !p)}
+            className={`min-h-9 sm:min-h-7 px-2.5 rounded border transition-colors whitespace-nowrap shrink-0 ${
+              showGuider
+                ? 'border-signal bg-signal/15 text-signal font-bold'
+                : 'border-line bg-surface text-muted'
+            }`}
+          >
+            FGS Guider
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowMicroshutters((p) => !p)}
+            className={`min-h-9 sm:min-h-7 px-2.5 rounded border transition-colors whitespace-nowrap shrink-0 ${
+              showMicroshutters
+                ? 'border-signal bg-signal/15 text-signal font-bold'
+                : 'border-line bg-surface text-muted'
+            }`}
+          >
+            Microshutters
+          </button>
+        </div>
+
+        {/* Mobile Inline Spectral Projection (cleanly below canvas, zero overlap) */}
+        {showSpectralOverlay && renderSpectralCard(false)}
 
         {/* 3.5 REAL-TIME CAMERA POSITION, VANTAGE & TARGETING BAR */}
         <div className="px-4 py-2 bg-surface border-t border-line flex flex-wrap items-center justify-between gap-2 text-[10px]">

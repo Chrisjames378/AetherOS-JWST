@@ -19,6 +19,9 @@ import {
   Compass,
   AlertCircle,
   Clock,
+  Minimize2,
+  Maximize2,
+  X,
 } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { useAuth } from './AuthContext';
@@ -65,6 +68,7 @@ export const MissionLogbookModal: React.FC<MissionLogbookModalProps> = ({
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
 
   const julianDateVal = toJulianDate(currentTimeMs).toFixed(4);
 
@@ -165,34 +169,73 @@ export const MissionLogbookModal: React.FC<MissionLogbookModalProps> = ({
     }
   };
 
+  if (isMinimized) {
+    return (
+      <div className="fixed bottom-3 right-3 sm:right-4 z-50 flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-slate-950/96 px-3.5 py-2 shadow-2xl font-mono text-xs text-slate-100 pointer-events-auto">
+        <BookOpen className="w-4 h-4 text-cyan-400 shrink-0" />
+        <span className="font-bold text-cyan-300 uppercase tracking-wider">Mission Logbook</span>
+        <span className="text-[11px] text-slate-400 tabular-nums">({logs.length})</span>
+        <button
+          type="button"
+          onClick={() => setIsMinimized(false)}
+          className="min-h-8 min-w-8 px-1.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors"
+          title="Restore Mission Logbook"
+          aria-label="Restore Mission Logbook"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-8 min-w-8 px-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center transition-colors"
+          aria-label="Close Mission Logbook"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-      <div className="relative w-full max-w-3xl rounded-2xl border border-cyan-500/40 bg-slate-950/95 p-5 shadow-2xl text-slate-100 flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+      <div className="relative w-full max-w-3xl rounded-2xl border border-cyan-500/40 bg-slate-950/98 p-5 shadow-2xl text-slate-100 flex flex-col max-h-[90vh]">
         {/* HEADER */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-cyan-500/20 border border-cyan-500/40 text-cyan-300">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="p-2.5 rounded-xl bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 shrink-0">
               <BookOpen className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-xl font-bold font-mono tracking-tight bg-gradient-to-r from-cyan-400 to-indigo-400 bg-clip-text text-transparent flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold font-mono tracking-tight bg-gradient-to-r from-cyan-400 to-indigo-400 bg-clip-text text-transparent flex flex-wrap items-center gap-2">
                 MISSION LOGBOOK
                 <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                   FIRESTORE PERSISTENT
                 </span>
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 truncate">
                 Telescope Telemetry Snapshots, Ecliptic Orientation &amp; Observatory Research Logs
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsMinimized(true)}
+              className="min-h-9 min-w-9 rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition flex items-center justify-center"
+              title="Minimize Mission Logbook"
+              aria-label="Minimize Mission Logbook"
+            >
+              <Minimize2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-9 min-w-9 rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition flex items-center justify-center"
+              aria-label="Close Mission Logbook"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* SNAPSHOT CAPTURE BOX */}

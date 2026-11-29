@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Send, RefreshCw, X, Bot, Telescope } from 'lucide-react';
+import { Sparkles, Send, RefreshCw, X, Minimize2, Maximize2 } from 'lucide-react';
 
 interface AIAstrophotographerProps {
   isOpen: boolean;
@@ -16,6 +16,7 @@ export const AIAstrophotographer: React.FC<AIAstrophotographerProps> = ({ isOpen
   ]);
   const [input, setInput] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
+  const [isMinimized, setIsMinimized] = useState<boolean>(false);
 
   if (!isOpen) return null;
 
@@ -55,16 +56,58 @@ export const AIAstrophotographer: React.FC<AIAstrophotographerProps> = ({ isOpen
     }
   };
 
+  if (isMinimized) {
+    return (
+      <div className="fixed right-3 sm:right-6 bottom-3 sm:bottom-6 z-50 flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/96 px-3.5 py-2 shadow-2xl text-xs text-slate-200 pointer-events-auto">
+        <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
+        <span className="font-bold uppercase tracking-wider whitespace-nowrap">AI Astrophotographer</span>
+        <button
+          type="button"
+          onClick={() => setIsMinimized(false)}
+          className="min-h-8 min-w-8 px-1.5 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center transition-colors"
+          title="Restore AI Astrophotographer"
+          aria-label="Restore AI Astrophotographer"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-8 min-w-8 px-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center transition-colors"
+          aria-label="Close AI Astrophotographer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed right-6 bottom-6 z-50 w-96 bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl flex flex-col h-[520px] backdrop-blur-xl">
+    <div className="fixed right-3 sm:right-6 bottom-3 sm:bottom-6 z-50 w-[min(24rem,calc(100vw-1.5rem))] bg-slate-900/98 border border-slate-700 rounded-3xl shadow-2xl flex flex-col h-[520px] max-h-[82vh]">
       <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/80 rounded-t-3xl">
         <div className="flex items-center space-x-2">
           <Sparkles className="w-4 h-4 text-cyan-400" />
           <span className="font-bold text-xs text-slate-200 uppercase tracking-wider">AI Astrophotographer v5.2</span>
         </div>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-200 p-1 rounded-lg bg-slate-800 cursor-pointer">
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setIsMinimized(true)}
+            className="text-slate-400 hover:text-slate-200 p-1.5 rounded-lg bg-slate-800 cursor-pointer"
+            title="Minimize AI Astrophotographer"
+            aria-label="Minimize AI Astrophotographer"
+          >
+            <Minimize2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-200 p-1.5 rounded-lg bg-slate-800 cursor-pointer"
+            aria-label="Close AI Astrophotographer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 p-4 overflow-y-auto space-y-3 font-sans text-xs">
