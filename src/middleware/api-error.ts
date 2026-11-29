@@ -17,12 +17,16 @@ export const apiErrorHandler: ErrorRequestHandler = (error, _req, res, next) => 
     Number.isInteger(candidateStatus) && candidateStatus >= 400 && candidateStatus < 500
       ? candidateStatus
       : 500;
-  const message =
-    status === 413
+  const safeError = error as { expose?: unknown; message?: unknown };
+  const mayExposeMessage = safeError?.expose === true && Number.isInteger(candidateStatus) && candidateStatus >= 400 && candidateStatus < 600;
+  const message = mayExposeMessage && typeof safeError.message === 'string'
+    ? safeError.message
+    : status === 413
       ? 'Request body too large'
       : status < 500
         ? 'Invalid request'
         : 'Internal server error';
+  const responseStatus = mayExposeMessage ? candidateStatus : status;
 
-  res.status(status).json({ error: message });
+  res.status(responseStatus).json({ error: message });
 };
