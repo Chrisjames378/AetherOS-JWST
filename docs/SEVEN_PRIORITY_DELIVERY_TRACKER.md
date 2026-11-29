@@ -202,3 +202,12 @@ The following workstreams are being advanced on this protected branch; none is d
 - The current decoder intentionally rejects vector/complex/string table columns and does not yet merge multiple spectral orders or exposures. DQ flags are surfaced but not interpreted as a science-quality mask; users must review them before scientific conclusions.
 
 **Verification:** CI is running for the updated branch. Live MAST acceptance with representative public X1D products remains required before calling this feature production-ready.
+
+
+## X1D data-quality transparency — 29 November 2026
+
+- The X1D BINTABLE decoder now computes bounded per-value DQ counts plus zero-flag, non-zero-flag, and missing-flag row totals while parsing.
+- The API preserves raw per-sample DQ values and exposes the summary; the spectroscopy explorer displays the counts and explicitly states that flags are not interpreted or masked.
+- Added tests for mixed flags, all-zero flags, and products without a DQ column.
+
+**Scientific limitation:** JWST instrument-specific DQ bit definitions and recommended masks vary by product/instrument. Counts are descriptive only and must not be treated as a quality assessment or as a substitute for the relevant calibration reference documentation.
