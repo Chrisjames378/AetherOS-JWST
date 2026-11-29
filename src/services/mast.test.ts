@@ -242,7 +242,7 @@ test('extracts wavelength, flux, uncertainty and DQ from a public JWST X1D SCI t
     if (init?.body) return jsonResponse({ data: [{
       dataRights: 'PUBLIC', dataURI: 'mast:JWST/x1d', productFilename: 'jw01234_x1d.fits', size: file.byteLength,
     }] });
-    const match = /^bytes=(\\d+)-(\\d+)$/.exec(new Headers(init?.headers).get('range') || '');
+    const match = /^bytes=(\d+)-(\d+)$/.exec(new Headers(init?.headers).get('range') || '');
     assert.ok(match);
     const start = Number(match[1]);
     const end = Math.min(Number(match[2]), file.byteLength - 1);
