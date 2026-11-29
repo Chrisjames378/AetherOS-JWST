@@ -11,7 +11,7 @@ export type ObservationInputResult =
   | { ok: true; value: ObservationInput }
   | { ok: false; error: string };
 
-function boundedText(value: unknown, label: string, maxLength: number, required = false): string | undefined {
+function boundedText(value: unknown, maxLength: number, required = false): string | undefined {
   if (value === undefined || value === null) {
     return required ? '' : undefined;
   }
@@ -31,12 +31,12 @@ export function parseObservationInput(input: unknown): ObservationInputResult {
   }
 
   const record = input as Record<string, unknown>;
-  const targetName = boundedText(record.targetName, 'Target name', 120, true);
-  const notes = boundedText(record.notes, 'Notes', 8000, true);
-  const targetId = record.targetId === undefined ? 'jwst_target' : boundedText(record.targetId, 'Target ID', 160);
-  const category = record.category === undefined ? 'astronomy' : boundedText(record.category, 'Category', 40);
-  const wavelengthBand = boundedText(record.wavelengthBand, 'Wavelength band', 80);
-  const snrRatio = boundedText(record.snrRatio, 'SNR ratio', 40);
+  const targetName = boundedText(record.targetName, 120, true);
+  const notes = boundedText(record.notes, 8000, true);
+  const targetId = record.targetId === undefined ? 'jwst_target' : boundedText(record.targetId, 160);
+  const category = record.category === undefined ? 'astronomy' : boundedText(record.category, 40);
+  const wavelengthBand = boundedText(record.wavelengthBand, 80);
+  const snrRatio = boundedText(record.snrRatio, 40);
 
   if (targetName === undefined || targetName === '') {
     return { ok: false, error: 'Target name must be a non-empty string of at most 120 characters.' };
