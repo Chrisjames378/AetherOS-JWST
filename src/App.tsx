@@ -164,8 +164,19 @@ export default function App() {
   useEffect(() => {
     let animId = 0;
     let lastTick = performance.now();
+    let disposed = false;
+
+    // Do not keep a high-frequency simulation loop alive while the tab is hidden.
+    const stop = () => {
+      if (animId) cancelAnimationFrame(animId);
+      animId = 0;
+    };
 
     const tick = (now: number) => {
+      if (disposed || document.visibilityState === 'hidden') {
+        stop();
+        return;
+      }
       const dt = Math.min((now - lastTick) / 1000, 0.1);
       lastTick = now;
 
@@ -177,8 +188,21 @@ export default function App() {
       animId = requestAnimationFrame(tick);
     };
 
-    animId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(animId);
+    const handleVisibility = () => {
+      stop();
+      lastTick = performance.now();
+      if (!disposed && document.visibilityState === 'visible') {
+        animId = requestAnimationFrame(tick);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    if (document.visibilityState === 'visible') animId = requestAnimationFrame(tick);
+    return () => {
+      disposed = true;
+      stop();
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   // Keyboard shortcuts: 'H' toggles Zen HUD mode; '/' opens AI Guide; Escape closes dropdowns
