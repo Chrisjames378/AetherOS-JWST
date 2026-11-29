@@ -32,7 +32,7 @@ test('owner creates a bound room and invite; invited user joins; outsiders remai
   const inviteRef = doc(ownerDb, 'collab_invites', inviteCode);
   const batch = writeBatch(ownerDb);
   batch.set(roomRef, {
-    ownerUid: 'owner', inviteCode, memberUids: ['owner'],
+    ownerUid: 'owner', inviteCode, memberUids: ['owner'], memberRoles: { owner: 'owner' },
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   });
   batch.set(inviteRef, {
@@ -45,14 +45,31 @@ test('owner creates a bound room and invite; invited user joins; outsiders remai
   const guestDb = testEnv.authenticatedContext('guest').firestore();
   await assertSucceeds(getDoc(doc(guestDb, 'collab_invites', inviteCode)));
   await assertSucceeds(updateDoc(doc(guestDb, 'collab_rooms', roomId), {
-    memberUids: arrayUnion('guest'), updatedAt: serverTimestamp(),
+    memberUids: arrayUnion('guest'), memberRoles: { owner: 'owner', guest: 'viewer' }, updatedAt: serverTimestamp(),
   }));
-
+  await assertFails(addDoc(collection(guestDb, 'collab_rooms', roomId, 'messages'), {
+    authorUid: 'guest', authorName: 'Guest Observer',
+    message: 'Viewer should not post.', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(doc(ownerDb, 'collab_rooms', roomId), {
+    memberRoles: { owner: 'owner', guest: 'editor' }, updatedAt: serverTimestamp(),
+  }));
   const messageRef = await assertSucceeds(addDoc(collection(guestDb, 'collab_rooms', roomId, 'messages'), {
     authorUid: 'guest', authorName: 'Guest Observer',
     message: 'Verified public observation metadata.', createdAt: serverTimestamp(),
   }));
   await assertSucceeds(getDoc(messageRef));
+  await assertSucceeds(updateDoc(doc(ownerDb, 'collab_rooms', roomId), {
+    memberRoles: { owner: 'owner', guest: 'viewer' }, updatedAt: serverTimestamp(),
+  }));
+  await assertFails(addDoc(collection(guestDb, 'collab_rooms', roomId, 'messages'), {
+    authorUid: 'guest', authorName: 'Guest Observer',
+    message: 'Demoted viewer should not post.', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(doc(ownerDb, 'collab_rooms', roomId), {
+    memberUids: ['owner'], memberRoles: { owner: 'owner' }, updatedAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(guestDb, 'collab_rooms', roomId)));
 
   const outsiderDb = testEnv.authenticatedContext('outsider').firestore();
   await assertFails(getDoc(doc(outsiderDb, 'collab_rooms', roomId)));
@@ -69,7 +86,7 @@ test('existing members cannot add another identity or transfer room ownership', 
   const inviteCode = 'ABCDEF0123456789ABCDEF01';
   const batch = writeBatch(ownerDb);
   batch.set(doc(ownerDb, 'collab_rooms', roomId), {
-    ownerUid: 'owner-two', inviteCode, memberUids: ['owner-two'],
+    ownerUid: 'owner-two', inviteCode, memberUids: ['owner-two'], memberRoles: { 'owner-two': 'owner' },
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   });
   batch.set(doc(ownerDb, 'collab_invites', inviteCode), {
@@ -81,10 +98,13 @@ test('existing members cannot add another identity or transfer room ownership', 
 
   const guestDb = testEnv.authenticatedContext('guest-two').firestore();
   await assertSucceeds(updateDoc(doc(guestDb, 'collab_rooms', roomId), {
-    memberUids: arrayUnion('guest-two'), updatedAt: serverTimestamp(),
+    memberUids: arrayUnion('guest-two'), memberRoles: { 'owner-two': 'owner', 'guest-two': 'viewer' }, updatedAt: serverTimestamp(),
   }));
   await assertFails(updateDoc(doc(guestDb, 'collab_rooms', roomId), {
-    memberUids: arrayUnion('another-user'), updatedAt: serverTimestamp(),
+    memberUids: arrayUnion('another-user'), memberRoles: { 'owner-two': 'owner', 'guest-two': 'viewer', 'another-user': 'editor' }, updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(guestDb, 'collab_rooms', roomId), {
+    memberRoles: { 'owner-two': 'owner', 'guest-two': 'editor' }, updatedAt: serverTimestamp(),
   }));
   await assertFails(updateDoc(doc(guestDb, 'collab_rooms', roomId), {
     ownerUid: 'guest-two', updatedAt: serverTimestamp(),
@@ -98,7 +118,7 @@ test('only the room owner can revoke an invitation and revoked codes cannot be u
   const inviteCode = 'FEDCBA9876543210FEDCBA98';
   const batch = writeBatch(ownerDb);
   batch.set(doc(ownerDb, 'collab_rooms', roomId), {
-    ownerUid: 'invite-owner', inviteCode, memberUids: ['invite-owner'],
+    ownerUid: 'invite-owner', inviteCode, memberUids: ['invite-owner'], memberRoles: { 'invite-owner': 'owner' },
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   });
   batch.set(doc(ownerDb, 'collab_invites', inviteCode), {
@@ -133,6 +153,6 @@ test('invitation collection cannot be listed and malformed room codes are reject
   await assertFails(getDocs(collection(ownerDb, 'collab_invites')));
   await assertFails(setDoc(doc(ownerDb, 'collab_rooms', 'invalid-room'), {
     ownerUid: 'owner-three', inviteCode: 'not-a-valid-code',
-    memberUids: ['owner-three'], createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    memberUids: ['owner-three'], memberRoles: { 'owner-three': 'owner' }, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   }));
 });
