@@ -88,7 +88,7 @@ export const SpectraTool: React.FC = () => {
       context.save();
       context.translate(12, pad.top + plotH / 2);
       context.rotate(-Math.PI / 2);
-      context.fillText('Relative illustrative flux', -58, 0);
+      context.fillText(realSpectrum ? 'Normalized observed flux' : 'Relative illustrative flux', -58, 0);
       context.restore();
 
       // Filter envelopes use each selected filter's nominal centre and approximate width.
@@ -119,8 +119,9 @@ export const SpectraTool: React.FC = () => {
           point.wavelength >= SPECTRUM_MIN_UM && point.wavelength <= SPECTRUM_MAX_UM)
           .sort((a, b) => a.wavelength - b.wavelength);
         if (points.length > 1) {
-          const minFlux = Math.min(...points.map((point) => point.flux));
-          const maxFlux = Math.max(...points.map((point) => point.flux));
+          let minFlux = Number.POSITIVE_INFINITY;
+          let maxFlux = Number.NEGATIVE_INFINITY;
+          for (const point of points) { minFlux = Math.min(minFlux, point.flux); maxFlux = Math.max(maxFlux, point.flux); }
           const span = maxFlux - minFlux || 1;
           context.beginPath();
           points.forEach((point, index) => {
