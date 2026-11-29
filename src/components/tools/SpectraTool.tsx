@@ -1,241 +1,222 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Sliders, Eye } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Eye } from 'lucide-react';
+import {
+  filterEnvelopeAt,
+  illustrativeFluxAt,
+  JWST_FILTERS,
+  SPECTRUM_MAX_UM,
+  SPECTRUM_MIN_UM,
+} from '../../services/spectra-model';
 
 const RED_OPTIONS = ['F444W', 'F1500W', 'F356W'];
 const GREEN_OPTIONS = ['F200W', 'F770W', 'F277W'];
 const BLUE_OPTIONS = ['F150W', 'F1130W', 'F090W'];
 
+type Channel = { name: string; color: string; fill: string };
+
 export const SpectraTool: React.FC = () => {
   const [redFilter, setRedFilter] = useState<string>('F444W');
   const [greenFilter, setGreenFilter] = useState<string>('F200W');
   const [blueFilter, setBlueFilter] = useState<string>('F150W');
-  const [gain, setGain] = useState<number>(1.2);
+  const [gain, setGain] = useState<number>(1);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const hasCO2Band = redFilter === 'F444W' || redFilter === 'F1500W';
-  const co2BandDepth = Math.min(98, (hasCO2Band ? 64 : 26) * gain);
+  const channels: Channel[] = [
+    { name: redFilter, color: '#f07883', fill: 'rgba(240,120,131,0.17)' },
+    { name: greenFilter, color: '#46cdbb', fill: 'rgba(70,205,187,0.17)' },
+    { name: blueFilter, color: '#79aaff', fill: 'rgba(121,170,255,0.17)' },
+  ];
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let animId = 0;
-    let t = 0;
+    const context = canvas.getContext('2d');
+    if (!context) return;
 
     const render = () => {
-      t += 0.02;
-      const w = (canvas.width = canvas.clientWidth * window.devicePixelRatio || 500);
-      const h = (canvas.height = canvas.clientHeight * window.devicePixelRatio || 280);
+      const cssWidth = Math.max(320, canvas.clientWidth || 500);
+      const cssHeight = Math.max(200, canvas.clientHeight || 280);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.round(cssWidth * dpr);
+      canvas.height = Math.round(cssHeight * dpr);
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      context.fillStyle = '#07090e';
+      context.fillRect(0, 0, cssWidth, cssHeight);
 
-      ctx.fillStyle = '#07090e';
-      ctx.fillRect(0, 0, w, h);
+      const pad = { left: 48, right: 16, top: 24, bottom: 38 };
+      const plotW = cssWidth - pad.left - pad.right;
+      const plotH = cssHeight - pad.top - pad.bottom;
+      const x = (wavelength: number) => pad.left + ((wavelength - SPECTRUM_MIN_UM) / (SPECTRUM_MAX_UM - SPECTRUM_MIN_UM)) * plotW;
+      const y = (flux: number) => pad.top + (1 - flux) * plotH;
 
-      // Spectrum curve across infrared wavelength: 0.6 µm to 20 µm
-      const padLeft = 40;
-      const padRight = 20;
-      const padTop = 30;
-      const padBottom = 40;
-      const plotW = w - padLeft - padRight;
-      const plotH = h - padTop - padBottom;
-
-      // Axis lines & grid
-      ctx.strokeStyle = 'rgba(42, 53, 72, 0.4)';
-      ctx.lineWidth = 1;
-      for (let i = 0; i <= 4; i++) {
-        const y = padTop + (i / 4) * plotH;
-        ctx.beginPath();
-        ctx.moveTo(padLeft, y);
-        ctx.lineTo(padLeft + plotW, y);
-        ctx.stroke();
+      context.font = '10px monospace';
+      context.lineWidth = 1;
+      context.strokeStyle = 'rgba(130,150,175,0.22)';
+      context.fillStyle = '#93a0b4';
+      for (let i = 0; i <= 4; i += 1) {
+        const gy = pad.top + (i / 4) * plotH;
+        context.beginPath();
+        context.moveTo(pad.left, gy);
+        context.lineTo(pad.left + plotW, gy);
+        context.stroke();
+        context.fillText((1 - i / 4).toFixed(2), 5, gy + 3);
       }
 
-      // Wavelength labels
-      ctx.fillStyle = '#93a0b4';
-      ctx.font = '10px "JetBrains Mono", monospace';
-      ctx.fillText('1.0 µm', padLeft, h - 14);
-      ctx.fillText('4.3 µm (CO₂)', padLeft + plotW * 0.35 - 20, h - 14);
-      ctx.fillText('10 µm', padLeft + plotW * 0.65, h - 14);
-      ctx.fillText('20 µm', padLeft + plotW - 25, h - 14);
+      [1, 2, 4.3, 7.7, 10, 15, 20].forEach((wavelength) => {
+        const gx = x(wavelength);
+        context.beginPath();
+        context.moveTo(gx, pad.top);
+        context.lineTo(gx, pad.top + plotH);
+        context.stroke();
+        context.fillText(String(wavelength), gx - 7, cssHeight - 17);
+      });
+      context.fillText('Wavelength (µm)', cssWidth / 2 - 38, cssHeight - 3);
+      context.save();
+      context.translate(12, pad.top + plotH / 2);
+      context.rotate(-Math.PI / 2);
+      context.fillText('Relative illustrative flux', -58, 0);
+      context.restore();
 
-      // Transmission curves for Red, Green, Blue filters
-      const drawFilterEnvelope = (centerNorm: number, widthNorm: number, color: string) => {
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(padLeft + (centerNorm - widthNorm) * plotW, padTop + plotH);
-        for (let i = 0; i <= 30; i++) {
-          const frac = i / 30;
-          const x = padLeft + (centerNorm - widthNorm + frac * 2 * widthNorm) * plotW;
-          const bell = Math.exp(-((frac - 0.5) ** 2) * 16);
-          const y = padTop + plotH - bell * plotH * 0.75 * gain;
-          ctx.lineTo(x, y);
+      // Filter envelopes use each selected filter's nominal centre and approximate width.
+      channels.forEach((channel) => {
+        context.beginPath();
+        for (let i = 0; i <= 180; i += 1) {
+          const wavelength = SPECTRUM_MIN_UM + (i / 180) * (SPECTRUM_MAX_UM - SPECTRUM_MIN_UM);
+          const px = x(wavelength);
+          const py = y(filterEnvelopeAt(wavelength, channel.name) * 0.72);
+          if (i === 0) context.moveTo(px, py);
+          else context.lineTo(px, py);
         }
-        ctx.lineTo(padLeft + (centerNorm + widthNorm) * plotW, padTop + plotH);
-        ctx.closePath();
-        ctx.fill();
-      };
+        context.lineTo(x(SPECTRUM_MAX_UM), y(0));
+        context.lineTo(x(SPECTRUM_MIN_UM), y(0));
+        context.closePath();
+        context.fillStyle = channel.fill;
+        context.fill();
+        context.strokeStyle = channel.color;
+        context.lineWidth = 1;
+        context.stroke();
+      });
 
-      // Draw active filter bands
-      drawFilterEnvelope(0.38, 0.08, 'rgba(232, 93, 106, 0.18)'); // Red band
-      drawFilterEnvelope(0.22, 0.07, 'rgba(47, 219, 196, 0.18)'); // Green band
-      drawFilterEnvelope(0.12, 0.06, 'rgba(110, 168, 254, 0.18)'); // Blue band
-
-      // Continuum radiation + molecular absorption lines
-      ctx.strokeStyle = '#e3a23b';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-
-      const numPoints = 180;
-      for (let i = 0; i <= numPoints; i++) {
-        const xNorm = i / numPoints;
-        const px = padLeft + xNorm * plotW;
-
-        // Blackbody continuum peak in near-IR with dips for CO2, H2O, CH4
-        let flux = 0.55 + 0.35 * Math.sin(xNorm * Math.PI * 0.85);
-
-        // CO2 dip at 4.3 µm (xNorm ~ 0.36)
-        if (Math.abs(xNorm - 0.36) < 0.07) {
-          const dipDepth = (hasCO2Band ? 0.42 : 0.15) * gain;
-          flux -= dipDepth * (1 - Math.abs(xNorm - 0.36) / 0.07);
-        }
-
-        // H2O dip at 1.4 µm (xNorm ~ 0.15)
-        if (Math.abs(xNorm - 0.15) < 0.05) {
-          flux -= 0.18 * gain * (1 - Math.abs(xNorm - 0.15) / 0.05);
-        }
-
-        // CO2 dip at 15 µm (xNorm ~ 0.82)
-        if (Math.abs(xNorm - 0.82) < 0.06) {
-          const dipDepth = (hasCO2Band ? 0.35 : 0.12) * gain;
-          flux -= dipDepth * (1 - Math.abs(xNorm - 0.82) / 0.06);
-        }
-
-        // Slight observational jitter
-        flux += (Math.sin(i * 3.7 + t) * 0.015);
-
-        const py = padTop + plotH * (1 - Math.max(0.05, Math.min(0.95, flux)));
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+      // This continuum is intentionally illustrative, not an observed JWST spectrum.
+      context.beginPath();
+      for (let i = 0; i <= 360; i += 1) {
+        const wavelength = SPECTRUM_MIN_UM + (i / 360) * (SPECTRUM_MAX_UM - SPECTRUM_MIN_UM);
+        const px = x(wavelength);
+        const py = y(illustrativeFluxAt(wavelength, gain));
+        if (i === 0) context.moveTo(px, py);
+        else context.lineTo(px, py);
       }
-      ctx.stroke();
+      context.strokeStyle = '#e3a23b';
+      context.lineWidth = 2;
+      context.stroke();
 
-      // Atmospheric Line Identifiers
-      ctx.fillStyle = '#e8eef6';
-      ctx.font = '10px "JetBrains Mono", monospace';
-      ctx.fillText('H₂O (1.4µm)', padLeft + plotW * 0.14 - 15, padTop + 14);
-      ctx.fillText('CO₂ (4.3µm)', padLeft + plotW * 0.36 - 15, padTop + 14);
-      ctx.fillText('CO₂ (15µm)', padLeft + plotW * 0.82 - 15, padTop + 14);
-
-      animId = requestAnimationFrame(render);
+      [
+        { wavelength: 1.4, label: 'H₂O · 1.4 µm' },
+        { wavelength: 4.3, label: 'CO₂ · 4.3 µm' },
+        { wavelength: 15, label: 'CO₂ · 15 µm' },
+      ].forEach((line) => {
+        const px = x(line.wavelength);
+        context.setLineDash([3, 4]);
+        context.strokeStyle = 'rgba(235,190,110,0.55)';
+        context.beginPath();
+        context.moveTo(px, pad.top);
+        context.lineTo(px, pad.top + plotH);
+        context.stroke();
+        context.setLineDash([]);
+        context.fillStyle = '#e8c58c';
+        context.fillText(line.label, Math.min(px + 4, cssWidth - 84), pad.top + 12);
+      });
     };
 
-    animId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(animId);
-  }, [redFilter, greenFilter, blueFilter, gain, hasCO2Band]);
+    render();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(render) : null;
+    observer?.observe(canvas);
+    window.addEventListener('resize', render);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', render);
+    };
+  }, [redFilter, greenFilter, blueFilter, gain]);
+
+  const renderFilterGroup = (
+    title: string,
+    options: string[],
+    selected: string,
+    onSelect: (value: string) => void,
+    colorClass: string,
+  ) => (
+    <div className="space-y-2 rounded border border-line bg-surface p-3">
+      <span className={`block font-mono text-xs font-semibold tracking-widest ${colorClass}`}>{title}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((filter) => (
+          <button
+            key={filter}
+            type="button"
+            aria-pressed={selected === filter}
+            onClick={() => onSelect(filter)}
+            className={`min-h-9 rounded px-2.5 font-mono text-xs transition-colors ${selected === filter ? 'bg-raised text-fg ring-1 ring-current' : 'border border-line bg-bg text-muted hover:text-fg'}`}
+          >
+            {filter}
+          </button>
+        ))}
+      </div>
+      <p className="text-[10px] text-muted">
+        {JWST_FILTERS[selected].instrument} · centre {JWST_FILTERS[selected].centerUm.toFixed(2)} µm · approximate band width {JWST_FILTERS[selected].widthUm.toFixed(2)} µm
+      </p>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-semibold tracking-tight text-fg flex items-center gap-2">
-          <Eye className="w-5 h-5 text-flare" />
-          Multi-band spectroscopy
+        <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-fg">
+          <Eye className="h-5 w-5 text-flare" />
+          Multi-band spectroscopy explorer
         </h2>
-        <p className="mt-1 text-sm text-pretty text-muted">
-          Synthesize composite infrared channels from NIRCam and MIRI. CO₂ absorption bands at 4.3 µm and 15 µm deepen when F444W or F1500W is routed to the red channel.
+        <p className="mt-1 text-sm text-muted">
+          Explore approximate JWST filter locations and a schematic infrared continuum with illustrative absorption features.
         </p>
       </div>
 
-      <div className="h-56 sm:h-64 w-full border border-line bg-black overflow-hidden relative rounded">
-        <canvas ref={canvasRef} className="h-full w-full block" />
+      <div className="relative h-64 w-full overflow-hidden rounded border border-line bg-black sm:h-72">
+        <canvas ref={canvasRef} className="block h-full w-full" aria-label="Illustrative infrared spectrum and approximate JWST filter bandpasses" role="img" />
+      </div>
+
+      <div className="rounded border border-amber-500/30 bg-amber-950/20 p-3 text-xs leading-relaxed text-amber-100">
+        **Teaching simulation — not observational data.** The continuum and H₂O/CO₂ absorption profiles are schematic. Filter centres and widths are approximate; this chart does not use measured MAST spectra, calibrated throughput curves, or infer atmospheric composition.
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        {/* RED CHANNEL */}
-        <div className="border border-line bg-surface p-3 rounded space-y-2">
-          <span className="font-mono text-xs tracking-widest text-danger font-semibold block">RED CHANNEL</span>
-          <div className="flex flex-wrap gap-1.5">
-            {RED_OPTIONS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setRedFilter(f)}
-                className={`min-h-8 px-2.5 font-mono text-xs rounded transition-colors ${
-                  redFilter === f ? 'bg-danger text-danger-ink font-bold' : 'border border-line bg-bg text-fg hover:bg-raised'
-                }`}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* GREEN CHANNEL */}
-        <div className="border border-line bg-surface p-3 rounded space-y-2">
-          <span className="font-mono text-xs tracking-widest text-signal font-semibold block">GREEN CHANNEL</span>
-          <div className="flex flex-wrap gap-1.5">
-            {GREEN_OPTIONS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setGreenFilter(f)}
-                className={`min-h-8 px-2.5 font-mono text-xs rounded transition-colors ${
-                  greenFilter === f ? 'bg-signal text-signal-ink font-bold' : 'border border-line bg-bg text-fg hover:bg-raised'
-                }`}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* BLUE CHANNEL */}
-        <div className="border border-line bg-surface p-3 rounded space-y-2">
-          <span className="font-mono text-xs tracking-widest text-[#6ea8fe] font-semibold block">BLUE CHANNEL</span>
-          <div className="flex flex-wrap gap-1.5">
-            {BLUE_OPTIONS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setBlueFilter(f)}
-                className={`min-h-8 px-2.5 font-mono text-xs rounded transition-colors ${
-                  blueFilter === f ? 'bg-[#6ea8fe] text-[#06182c] font-bold' : 'border border-line bg-bg text-fg hover:bg-raised'
-                }`}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-        </div>
+        {renderFilterGroup('RED CHANNEL', RED_OPTIONS, redFilter, setRedFilter, 'text-danger')}
+        {renderFilterGroup('GREEN CHANNEL', GREEN_OPTIONS, greenFilter, setGreenFilter, 'text-signal')}
+        {renderFilterGroup('BLUE CHANNEL', BLUE_OPTIONS, blueFilter, setBlueFilter, 'text-[#79aaff]')}
       </div>
 
       <div className="space-y-1">
         <div className="flex justify-between font-mono text-xs">
-          <span className="text-muted">Spectroscopic contrast gain</span>
-          <span className="text-flare font-semibold">{gain.toFixed(2)}x</span>
+          <label htmlFor="spectra-contrast" className="text-muted">Illustrative absorption contrast</label>
+          <span className="font-semibold text-flare">{gain.toFixed(2)}×</span>
         </div>
         <input
+          id="spectra-contrast"
           type="range"
-          min="0.4"
-          max="2.4"
+          min="0"
+          max="2"
           step="0.05"
           value={gain}
-          onChange={(e) => setGain(parseFloat(e.target.value))}
-          className="w-full h-2 bg-raised rounded appearance-none cursor-pointer accent-flare"
+          onChange={(event) => setGain(Number(event.target.value))}
+          className="h-2 w-full cursor-pointer appearance-none rounded bg-raised accent-flare"
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-line">
-        <div className="border border-line bg-surface p-2.5 rounded">
-          <p className="font-mono text-[10px] text-muted tracking-wider">COMPOSITE FILTER STACK</p>
-          <p className="text-sm sm:text-base font-mono font-semibold text-fg mt-0.5 truncate">{redFilter} · {greenFilter} · {blueFilter}</p>
-        </div>
-        <div className="border border-line bg-surface p-2.5 rounded">
-          <p className="font-mono text-[10px] text-muted tracking-wider">CO₂ ABSORPTION DEPTH</p>
-          <p className={`text-base sm:text-lg font-mono font-semibold mt-0.5 ${hasCO2Band ? 'text-flare' : 'text-fg'}`}>
-            {co2BandDepth.toFixed(0)}%
-          </p>
-        </div>
+      <div className="grid grid-cols-3 gap-2 border-t border-line pt-2">
+        {[redFilter, greenFilter, blueFilter].map((filter, index) => (
+          <div key={index} className="min-w-0 rounded border border-line bg-surface p-2">
+            <p className="font-mono text-[10px] text-muted">{['RED', 'GREEN', 'BLUE'][index]} FILTER</p>
+            <p className="truncate font-mono text-sm font-semibold text-fg">{filter}</p>
+            <p className="text-[10px] text-muted">{JWST_FILTERS[filter].centerUm.toFixed(2)} µm</p>
+          </div>
+        ))}
       </div>
     </div>
   );
