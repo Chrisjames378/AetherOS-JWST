@@ -478,7 +478,7 @@ export async function getPublicFitsSpectrumPreview(
       throw new MastSearchError('The MAST spectrum download is temporarily unavailable.', 502);
     }
     if (response.status !== 206) throw new MastSearchError('MAST did not honour the bounded spectrum byte-range request.', 502);
-    const match = /^bytes (\\d+)-(\\d+)\\/(\\d+)$/i.exec(response.headers.get('content-range') || '');
+    const match = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(response.headers.get('content-range') || '');
     if (!match) throw new MastSearchError('MAST returned an invalid spectrum byte range.', 502);
     const rangeStart = Number(match[1]), rangeEnd = Number(match[2]), total = Number(match[3]);
     if (rangeStart !== start || rangeEnd < rangeStart || rangeEnd > end || !Number.isSafeInteger(total) || total <= rangeEnd) {
