@@ -55,7 +55,7 @@ service cloud.firestore {
 
     match /collab_rooms/{roomId} {
       allow create: if isSignedIn()
-        && request.resource.data.keys().hasOnly(['ownerUid', 'inviteCode', 'memberUids', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['ownerUid', 'inviteCode', 'memberUids', 'memberRoles', 'createdAt', 'updatedAt'])
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.inviteCode is string
         && request.resource.data.inviteCode.matches('^[A-F0-9]{24}$')
