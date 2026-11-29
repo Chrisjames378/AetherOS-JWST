@@ -171,3 +171,23 @@ No production database migration, Firebase rules deployment, PR merge, or produc
 - Added tests for reference-pixel identity, RA wrap-around, PC/CDELT handling, and unsupported/singular metadata.
 
 **Scope limitation:** this does not yet implement SIP distortion, alternate WCS versions, non-TAN projections, or full astrometric validation. Coordinates are only shown for the supported TAN form.
+
+## Collaboration revocation and background-render efficiency — 29 November 2026
+
+- Added an owner-only invitation revocation control to the collaboration room.
+- Firestore rules now permit only the room owner to add a server-timestamped `revokedAt` field; invitation reads and membership joins are denied after revocation. Existing invitation fields remain immutable.
+- Added Firebase Emulator coverage for owner revocation, non-owner denial, revoked invitation read denial, and rejected join attempts.
+- The main simulation animation loop now stops while the document is hidden and resumes with a reset frame clock when visible, avoiding unnecessary background CPU work and large catch-up steps.
+
+**Verification:** GitHub Actions is running for the updated branch. These changes are not deployed; Firestore rules remain source-only until separately reviewed and approved.
+
+## Remaining six-workstream completion gates
+
+The following workstreams are being advanced on this protected branch; none is declared production-complete until its tests and live acceptance evidence exist:
+
+1. **Real MAST spectroscopy:** identify public X1D products; implement bounded FITS BINTABLE extraction for wavelength, flux, uncertainty, and data-quality columns; preserve units, calibration metadata, and archive provenance; test with representative fixtures and live public products.
+2. **Image processing:** add checksum verification and broaden FITS HDU/WCS handling with strict byte, dimension, and CPU ceilings; validate against public reference files.
+3. **Workspace isolation:** complete authenticated two-user persistence tests and enforce owner-scoped reads/writes for every workspace-owned resource; run only against a disposable database.
+4. **Collaboration roles:** add explicit owner/editor/viewer capabilities, member removal, and audit-safe role transitions; prove each permission boundary in the Firebase Emulator.
+5. **Mobile performance:** profile constrained-device render paths, lazy-load heavy science modules, and measure memory, frame time, and battery/thermal behaviour on physical Android/iOS devices.
+6. **Release readiness:** close review findings, verify Preview deployment and live MAST/API/auth flows, and record acceptance evidence. Production release still requires separate explicit approval.
